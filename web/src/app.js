@@ -434,6 +434,31 @@ canvas.addEventListener('pointerdown', (ev) => {
     const sx = ev.clientX - rect.left;
     const sy = ev.clientY - rect.top;
 
+    // If Galaxy Mode is currently active, block placement entirely!
+    if (typeof isGalaxyModeActive !== 'undefined' && isGalaxyModeActive) {
+        const clickedBody = findBodyAtScreenCord(sx, sy);
+        if (clickedBody) {
+            if (pinnedBodyId === clickedBody.id) {
+                pinnedBodyId = null;
+                inspectorCard.style.display = 'none';
+            } else {
+                pinnedBodyId = clickedBody.id;
+                updateInspectorCard(clickedBody, true, ev.clientX, ev.clientY);
+            }
+            return;
+        } else if (pinnedBodyId) {
+            pinnedBodyId = null;
+            inspectorCard.style.display = 'none';
+            return;
+        }
+        
+        // Default to camera dragging in Galaxy Mode if clicking empty space and nothing is pinned
+        isDraggingCamera = true;
+        cameraDragStart = { x: ev.clientX, y: ev.clientY };
+        canvas.style.cursor = 'grabbing';
+        return;
+    }
+
     const clickedBody = findBodyAtScreenCord(sx, sy);
     if (clickedBody) {
         if (pinnedBodyId === clickedBody.id) {
@@ -1043,25 +1068,54 @@ function renderBodiesFromFrame(frameBodies, isHistory = false) {
 
         ctx.save();
         ctx.globalAlpha = bodyAlpha;
-        ctx.fillStyle = body.alive ? '#38bdf8' : '#ef4444';
 
-        if (!isLightweightMode) {
-            ctx.shadowBlur = body.alive ? 12 : 0;
-            ctx.shadowColor = '#0284c7';
-        }
+        const isBlackHole = body.id === -9999;
 
-        ctx.beginPath();
-        ctx.arc(sx, sy, radiusPx, 0, Math.PI * 2);
-        ctx.fill();
+        if (isBlackHole) {
+            // Accretion disk soft glow
+            ctx.shadowBlur = 25;
+            ctx.shadowColor = '#f97316';
+            ctx.fillStyle = '#ea580c';
+            ctx.beginPath();
+            ctx.arc(sx, sy, radiusPx * 1.4, 0, Math.PI * 2);
+            ctx.fill();
 
-        if (!isLightweightMode) {
+            // Photon sphere ring
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#fde047';
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(sx, sy, radiusPx * 1.1, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Pitch-black event horizon core
             ctx.shadowBlur = 0;
-        }
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(sx, sy, radiusPx, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            ctx.fillStyle = body.alive ? '#c4d0d5' : '#ef4444';
 
-        if (!isLightweightMode) {
-            ctx.fillStyle = body.alive ? '#94a3b8' : '#78716c';
-            ctx.font = '10px monospace';
-            ctx.fillText(`ID:${body.id}${!body.alive ? ' (DEAD)' : ''}`, sx + radiusPx + 6, sy + 4);
+            if (!isLightweightMode) {
+                ctx.shadowBlur = body.alive ? 12 : 0;
+                ctx.shadowColor = '#a7b3b9';
+            }
+
+            ctx.beginPath();
+            ctx.arc(sx, sy, radiusPx, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (!isLightweightMode) {
+                ctx.shadowBlur = 0;
+            }
+
+            if (!isLightweightMode) {
+                ctx.fillStyle = body.alive ? '#94a3b8' : '#78716c';
+                ctx.font = '10px monospace';
+                ctx.fillText(`ID:${body.id}${!body.alive ? ' (DEAD)' : ''}`, sx + radiusPx + 6, sy + 4);
+            }
         }
 
         ctx.restore();
