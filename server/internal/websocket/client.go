@@ -24,12 +24,12 @@ const (
 	writeWait      = 10 * time.Second    // Time allowed to write a message to the peer.
 	pongWait       = 60 * time.Second    // Time allowed to read the next pong message from the peer.
 	pingPeriod     = (pongWait * 9) / 10 // Send pings to peer with this period. Must be less than pongWait.
-	maxMessageSize = 8192                // Maximum message size allowed from peer.
+	maxMessageSize = 32768               // Maximum message size allowed from peer.
 )
 
 var upgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
+	ReadBufferSize:  4096,
+	WriteBufferSize: 65536,
 	// Allowing all origins for local cross-origin canvas visualization convenience
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
@@ -129,7 +129,37 @@ func handleControl(c *Client, cmd string) {
 			}
 		}
 		log.Println("▶️ System Playing")
+	case "GALAXY_ON":
+		c.isPaused = true
+		if c.Hub.ControlClient != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
 
+			_, err := c.Hub.ControlClient.Control(ctx, &pb.ControlRequest{
+				Command:   pb.ControlRequest_GALAXY_ON,
+				SessionId: c.SessionID,
+			})
+			if err != nil {
+				c.SendError("Failed to enable Galaxy Mode")
+				return
+			}
+		}
+		log.Println("🌌 Galaxy Mode Enabled")
+	case "GALAXY_OFF":
+		if c.Hub.ControlClient != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+
+			_, err := c.Hub.ControlClient.Control(ctx, &pb.ControlRequest{
+				Command:   pb.ControlRequest_GALAXY_OFF,
+				SessionId: c.SessionID,
+			})
+			if err != nil {
+				c.SendError("Failed to disable Galaxy Mode")
+				return
+			}
+		}
+		log.Println("🌌 Galaxy Mode Disabled")
 	default:
 		c.SendError("Invalid control command: " + cmd)
 	}
@@ -431,15 +461,9 @@ func handleFetchHistory(c *Client) {
 }
 
 func handleSpeed(c *Client, multiplier float64) {
-	log.Printf("💨 SET_SPEED command processed. Multiplier: %.3fx", multiplier)
+	log.Printf("💨 SET_SPEED command processed for session %s. Multiplier: %.3fx", c.SessionID, multiplier)
 
-	// non-blocking send to hub channel
-	select {
-	case c.Hub.SpeedUpdates <- multiplier:
-		log.Printf("enqueued speed update %.3f", multiplier)
-	default:
-		log.Printf("⚠️ speed update dropped (hub busy): %.3f", multiplier)
-	}
+	GlobalSpeedManager.SetSpeed(c.SessionID, multiplier)
 }
 
 // ReadPump loops constantly to catch incoming command strings from the HTML5 control buttons
@@ -521,10 +545,11 @@ func (c *Client) WritePump() {
 			}
 
 			if c.isPaused {
-				// allow HISTORY, LOADED_SCENE, and SCENE_LIST envelopes while paused
+				// allow HISTORY, LOADED_SCENE, SCENE_LIST, and initial galaxy/scene updates while paused
 				if !bytes.Contains(message, []byte("\"HISTORY\"")) &&
 					!bytes.Contains(message, []byte("\"LOADED_SCENE\"")) &&
-					!bytes.Contains(message, []byte("\"SCENE_LIST\"")) {
+					!bytes.Contains(message, []byte("\"SCENE_LIST\"")) &&
+					!bytes.Contains(message, []byte("\"GALAXY_STATE\"")) {
 					continue
 				}
 			}

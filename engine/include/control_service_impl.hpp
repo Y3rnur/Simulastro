@@ -32,6 +32,14 @@ public:
                 instance->setRunning(false);
                 response->set_message("Paused session: " + session_id);
                 break;
+            case astrophysics::ControlRequest::GALAXY_ON:
+                instance->setGalaxyMode(true);
+                response->set_message("Galaxy mode enabled for session: " + session_id);
+                break;
+            case astrophysics::ControlRequest::GALAXY_OFF:
+                instance->setGalaxyMode(false);
+                response->set_message("Galaxy Mode disabled for session: " + session_id);
+                break;
             default:
                 response->set_message("Unknown control command");
                 response->set_success(false);

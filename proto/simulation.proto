@@ -27,6 +27,7 @@ message TelemetryFrame {
   int64 frame_number = 2;
   double timestamp = 3;
   repeated BodyState bodies = 4;
+  string frame_type = 5;
 }
 
 // Acknowledgement
@@ -68,6 +69,8 @@ message ControlRequest {
   enum Command {
     PLAY = 0;
     PAUSE = 1;
+    GALAXY_ON = 2;
+    GALAXY_OFF = 3;
   }
   Command command = 2;
 }

@@ -24,12 +24,17 @@ private:
     
     bool m_scene_loaded = false;
     bool m_is_running = false;
-    double m_speed_multiplier = 1.0;
+    std::atomic<double> m_speed_multiplier{1.0};
 
     double m_current_time = 0.0;
     double m_frame = 0.0;
     double m_step_accumulator = 0.0;
     const int MAX_SUBSTEPS = 100;
+
+    bool m_galaxy_mode = false;
+    const double CENTRAL_MASS = 1.0e14;
+    const double SWALLOW_RADIUS = 30.0;
+    const double SPAWN_RADIUS = 10000.0;
 
     // Helper to build a quadtree for a given set of bodies
     QuadTreeNode build_quadtree(const std::vector<Body>& bodies) {
@@ -75,6 +80,66 @@ private:
             derivs[i] = Derivative{bodies[i].state.vx, bodies[i].state.vy, ax, ay};
         }
         return derivs;
+    }
+
+    void initialize_galaxy_scene() {
+        std::cout << "[DEBUG C++] initialize_galaxy_scene() CALLED. Clearing old bodies..." << std::endl;
+        m_bodies.clear();
+
+        // Create the Central Black hole anchor
+        Body anchor(-9999, CENTRAL_MASS, 0.0, 0.0, 0.0, 0.0, Body::radiusFromMass(CENTRAL_MASS), true);
+        m_bodies.insert(m_bodies.begin(), anchor);
+
+        // Generate an initial disk of orbiting particles (e.g., 150 bodies)
+        int num_particles = 400;
+        for (int i = 0; i < num_particles; ++i) {
+            // Distribute particles between SWALLOW_RADIUS and SPAWN_RADIUS
+            double r = SWALLOW_RADIUS + (static_cast<double>(rand()) / RAND_MAX) * (SPAWN_RADIUS - SWALLOW_RADIUS);
+            double theta = (static_cast<double>(rand()) / RAND_MAX) * 2.0 * M_PI;
+
+            double x = r * std::cos(theta);
+            double y = r * std::sin(theta);
+
+            // Stable circular orbit velocity: v = sqrt(G * M / r)
+            double v_orbit = std::sqrt((G * CENTRAL_MASS) / r);
+
+            // Tangential velocity vector components: (-v * sin(theta), v * cos(theta))
+            double vx = -v_orbit * std::sin(theta);
+            double vy = v_orbit * std::cos(theta);
+
+            // Standard small mass for debris particles
+            double particle_mass = 1.0e3; 
+            int body_id = i + 1;
+
+            Body debris(body_id, particle_mass, x, y, vx, vy, Body::radiusFromMass(particle_mass), true);
+            m_bodies.push_back(debris);
+        }
+
+        m_scene_loaded = true;
+        m_current_time = 0.0;
+        m_frame = 0;
+        std::cout << "[DEBUG C++] Galaxy scene initialized successfully. Total bodies: " << m_bodies.size() << std::endl;
+    }
+
+    // Handling respawns of swallowed particles during playback
+    void process_galaxy_mode() {
+        if (!m_galaxy_mode) return;
+
+        for (auto& body : m_bodies) {
+            if (body.id == -9999 || !body.alive) continue;
+            
+            double r2 = body.state.x * body.state.x + body.state.y * body.state.y;
+            if (r2 <= SWALLOW_RADIUS * SWALLOW_RADIUS) {
+                double theta = static_cast<double>(rand()) / RAND_MAX * 2.0 * M_PI;
+                body.state.x = SPAWN_RADIUS * std::cos(theta);
+                body.state.y = SPAWN_RADIUS * std::sin(theta);
+
+                double v_orbit = std::sqrt((G * CENTRAL_MASS) / SPAWN_RADIUS);
+                body.state.vx = -v_orbit * std::sin(theta);
+                body.state.vy = v_orbit * std::cos(theta);
+                body.alive = true;
+            }
+        }
     }
 
     // Perform a single Runge-Kutta 4th Order step for the entire universe
@@ -216,6 +281,19 @@ public:
         m_is_running = running;
     }
 
+    void setGalaxyMode(bool enabled) {
+        std::cout << "[DEBUG C++] setGalaxyMode() received value: " << (enabled ? "TRUE" : "FALSE") << std::endl;
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_galaxy_mode = enabled;
+        if (enabled) {
+            initialize_galaxy_scene();
+        } else {
+            m_bodies.clear();           // clear galaxy items if toggled off
+            m_scene_loaded = false;
+            std::cout << "[DEBUG C++] Galaxy mode disabled, bodies cleared." << std::endl;
+        }
+    }
+
     bool isRunning() {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_is_running;
@@ -226,9 +304,14 @@ public:
         return m_scene_loaded;
     }
 
-    void setSpeedMultiplier(double mult) {
+    bool isGalaxyMode() {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_speed_multiplier = std::max(0.0, mult);
+        return m_galaxy_mode;
+    }
+
+    void setSpeedMultiplier(double mult) {
+        m_speed_multiplier.store(std::max(0.0, mult), std::memory_order_relaxed);
+        std::cout << "⚙️ C++ Engine received speed multiplier: " << m_speed_multiplier.load() << std::endl;
     }
 
     // Perform a single simulation if tick running
@@ -236,7 +319,7 @@ public:
         std::lock_guard<std::mutex> lock(m_mutex);
         if (!m_scene_loaded || !m_is_running) return;
 
-        m_step_accumulator += m_speed_multiplier;
+        m_step_accumulator += m_speed_multiplier.load(std::memory_order_relaxed);
         int steps = static_cast<int>(std::floor(m_step_accumulator));
         if (steps > MAX_SUBSTEPS) steps = MAX_SUBSTEPS;
 
@@ -244,6 +327,7 @@ public:
         for (int s = 0; s < steps; ++s) {
             rk4_step(dt);
             resolve_collisions();
+            process_galaxy_mode();
             m_current_time += dt;
         }
         m_step_accumulator -= steps;

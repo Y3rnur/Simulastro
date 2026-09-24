@@ -17,9 +17,10 @@ public:
     double mass;
     double radius;
     bool alive;
+    bool is_fixed;
     State state;
 
-    Body(int id, double m, double x, double y, double vx, double vy, double r = -1.0)
+    Body(int id, double m, double x, double y, double vx, double vy, double r = -1.0, bool fixed = false)
         : id(id), mass(m), alive(true), state({x, y, vx, vy}) {
             radius = r < 0 ? radiusFromMass(m) : r;
         }

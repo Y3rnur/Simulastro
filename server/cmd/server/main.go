@@ -7,7 +7,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,19 +26,15 @@ type simulationServer struct {
 
 	cacheManager *cache.SessionCacheManager
 	wsHub        *websocket.Hub
-
-	speedMutex      sync.RWMutex
-	speedMultiplier float64
 }
 
 func (s *simulationServer) UpdateSpeed(ctx context.Context, req *pb.SpeedRequest) (*pb.SpeedResponse, error) {
-	s.speedMutex.Lock()
-	defer s.speedMutex.Unlock()
+	log.Printf("🚀 [Go gRPC Server] Received speed update request for Session: %s -> %.1fx", req.SessionId, req.Multiplier)
 
-	s.speedMultiplier = req.Multiplier
-	log.Printf("Server speed state updated via gRPC to: %.1fx", s.speedMultiplier)
-
-	return &pb.SpeedResponse{Ok: true}, nil
+	return &pb.SpeedResponse{
+		Ok:      true,
+		Message: "Speed update received by Go proxy",
+	}, nil
 }
 
 // StreamTelemetry implements the client-to-server streaming RPC method
@@ -154,26 +149,35 @@ func main() {
 	grpcServer := grpc.NewServer()
 
 	simServer := &simulationServer{
-		cacheManager:    cacheManager, // connect cache to the network receiver
-		wsHub:           wsHub,        // connect hub instance to gRPC receiver
-		speedMultiplier: 1.0,          // default 1.0x execution speed
+		cacheManager: cacheManager, // connect cache to the network receiver
+		wsHub:        wsHub,        // connect hub instance to gRPC receiver
 	}
 
 	pb.RegisterSimulationServiceServer(grpcServer, simServer)
 
 	go func() {
-		for v := range wsHub.SpeedUpdates {
-			simServer.speedMutex.Lock()
-			simServer.speedMultiplier = v
-			simServer.speedMutex.Unlock()
-			log.Printf("Updated server speedMultiplier -> %.3f", v)
+		ticker := time.NewTicker(30 * time.Millisecond)
+		defer ticker.Stop()
 
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_, err := speedClient.UpdateSpeed(ctx, &pb.SpeedRequest{Multiplier: v})
-			cancel()
+		for range ticker.C {
+			updates := websocket.GlobalSpeedManager.PopAll()
+			if len(updates) == 0 {
+				continue
+			}
 
-			if err != nil {
-				log.Printf("❌ Forward speed failed: %v", err)
+			for sessionID, mult := range updates {
+				log.Printf("🚀 [Go Hub] Forwarding latest speed for session %s -> %.3fx", sessionID, mult)
+
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				_, err := speedClient.UpdateSpeed(ctx, &pb.SpeedRequest{
+					SessionId:  sessionID,
+					Multiplier: mult,
+				})
+				cancel()
+
+				if err != nil {
+					log.Printf("❌ Forward speed failed for session %s: %v", sessionID, err)
+				}
 			}
 		}
 	}()

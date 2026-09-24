@@ -11,13 +11,18 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
+type SpeedUpdateMsg struct {
+	SessionID  string
+	Multiplier float64
+}
+
 // Hub maintains the set of active clients and broadcasts messages to them
 type Hub struct {
 	clients       map[*Client]bool        // Registered active browser connections
 	Broadcast     chan *pb.TelemetryFrame // Inbound frames from the gRPC stream loop
 	Register      chan *Client            // Registration requests from the new browser tabs
 	Unregister    chan *Client            // Unregistration requests when tabs close
-	SpeedUpdates  chan float64            // Speed updates from clients
+	SpeedUpdates  chan SpeedUpdateMsg     // Speed updates from clients
 	SceneClient   pb.SimulationServiceClient
 	ControlClient pb.ControlServiceClient
 }
@@ -29,7 +34,7 @@ func NewHub(sceneClient pb.SimulationServiceClient, controlClient pb.ControlServ
 		Broadcast:     make(chan *pb.TelemetryFrame, 100), // Buffered to handle traffic bursts
 		Register:      make(chan *Client),
 		Unregister:    make(chan *Client),
-		SpeedUpdates:  make(chan float64, 16),
+		SpeedUpdates:  make(chan SpeedUpdateMsg, 16),
 		SceneClient:   sceneClient,
 		ControlClient: controlClient,
 	}
@@ -51,12 +56,20 @@ func (h *Hub) Run() {
 			}
 
 		case frame := <-h.Broadcast:
+			// Extract frame type from the C++ Protobuf message
+			frameType := frame.GetFrameType()
+			if frameType == "" {
+				frameType = "SIM_STATE" // default fallback
+			}
+
 			liveEnvelope := struct {
-				Type    string      `json:"type"`
-				Payload interface{} `json:"payload"`
+				Type      string      `json:"type"`
+				FrameType string      `json:"frame_type"`
+				Payload   interface{} `json:"payload"`
 			}{
-				Type:    "LIVE",
-				Payload: frame,
+				Type:      "LIVE",
+				FrameType: frameType,
+				Payload:   frame,
 			}
 
 			// Convert Protobuf TelemetryFrame to a JSON-friendly object

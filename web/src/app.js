@@ -162,6 +162,19 @@ let currentUser = JSON.parse(localStorage.getItem('astrophysics_user')) || null;
 
 let currentSessionId = null;
 
+const GALAXY_MAX_SPEED = 1.0;
+const STANDARD_MAX_SPEED = 25.0;
+const galaxyToggleBtn = document.getElementById('galaxyToggleBtn');
+let isGalaxyModeActive = false;
+let wasGalaxyModeLastFrame = false;
+
+// Speed slider throttling
+let lastSpeedSent = 0;
+let speedThrottleTimer = null;
+
+// Lightweight mode for Galaxy Mode simulation (to tackle lag/freeze from too many bodies processed)
+let isLightweightMode = false;
+
 function updateAuthUI() {
     if (currentUser) {
         loggedOutView.style.display = 'none';
@@ -724,6 +737,40 @@ socket.onmessage = (event) => {
 
     if (packet.type === 'LIVE') {
         const payloadBodies = packet.payload.bodies || [];
+        const isGalaxy = (packet.frame_type === 'GALAXY_STATE');
+        isLightweightMode = isGalaxy;
+
+        if (isGalaxy !== wasGalaxyModeLastFrame) {
+            updateGalaxySpeedConstraints(isGalaxy);
+
+            // if transitioning OUT of Galaxy Mode, wipe stale rendered frame state
+            if (wasGalaxyModeLastFrame && !isGalaxy) {
+                currentLiveFrame = null;
+                previousLiveBodiesMap.clear();
+                if (typeof deathFades !== 'undefined') deathFades.clear();
+                if (typeof clearTrails === 'function') clearTrails();
+            } else if (!wasGalaxyModeLastFrame && isGalaxy) {
+                // Packet transition to Galaxy Mode
+                placementBodies = [];
+                placementPos = null;
+                placementHoverPos = null;
+                placementMode = false;
+                if (placementToggle) placementToggle.checked = false;
+                if (typeof placementControls !== 'undefined' && placementControls) {
+                    placementControls.style.display = 'none';
+                }
+            }
+
+            wasGalaxyModeLastFrame = isGalaxy;
+        }
+
+        if (isGalaxy && !window._galaxyModeInitialized) {
+            console.log("🌌 Galaxy Mode state initialized! Resetting camera...");
+            autoZoomDone = false;
+            window._galaxyModeInitialized = true;
+        } else if (!isGalaxy) {
+            window._galaxyModeInitialized = false;
+        }
 
         for (const raw of payloadBodies) {
             const body = normalizeBody(raw);
@@ -996,18 +1043,26 @@ function renderBodiesFromFrame(frameBodies, isHistory = false) {
 
         ctx.save();
         ctx.globalAlpha = bodyAlpha;
-
         ctx.fillStyle = body.alive ? '#38bdf8' : '#ef4444';
-        ctx.shadowBlur = body.alive ? 12 : 0;
-        ctx.shadowColor = '#0284c7';
+
+        if (!isLightweightMode) {
+            ctx.shadowBlur = body.alive ? 12 : 0;
+            ctx.shadowColor = '#0284c7';
+        }
+
         ctx.beginPath();
         ctx.arc(sx, sy, radiusPx, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = body.alive ? '#94a3b8' : '#78716c';
-        ctx.font = '10px monospace';
-        ctx.fillText(`ID:${body.id}${!body.alive ? ' (DEAD)' : ''}`, sx + radiusPx + 6, sy + 4)
+        if (!isLightweightMode) {
+            ctx.shadowBlur = 0;
+        }
+
+        if (!isLightweightMode) {
+            ctx.fillStyle = body.alive ? '#94a3b8' : '#78716c';
+            ctx.font = '10px monospace';
+            ctx.fillText(`ID:${body.id}${!body.alive ? ' (DEAD)' : ''}`, sx + radiusPx + 6, sy + 4);
+        }
 
         ctx.restore();
     }
@@ -1019,7 +1074,11 @@ function renderLoop(now) {
     lastRenderTime = now;
 
     renderSceneBase();
-    drawTrails(ctx);
+
+    // skip heavy trail updates and rendering if in lightweight mode
+    if (!isLightweightMode) {
+        drawTrails(ctx);
+    }
 
     if (currentHistoryFrame) {
         renderBodiesFromFrame(currentHistoryFrame.bodies, true);
@@ -1167,17 +1226,54 @@ window.addEventListener('keydown', (ev) => {
     }
 });
 
+function updateGalaxySpeedConstraints(isGalaxy) {
+    const activeCap = isGalaxy ? GALAXY_MAX_SPEED : STANDARD_MAX_SPEED;
+    speedSlider.max = activeCap;
+
+    presetButtons.forEach(btn => {
+        const spd = Number(btn.dataset.speed);
+        const shouldLock = isGalaxy && spd > GALAXY_MAX_SPEED;
+        btn.disabled = shouldLock;
+        btn.style.opacity = shouldLock ? '0.35' : '1';
+        btn.style.cursor = shouldLock ? 'not-allowed' : 'pointer';
+        btn.title = shouldLock ? 'Locked in Galaxy Mode (observational speed cap)' : '';
+    });
+
+    // if currently above the cap, snap back cleanly
+    if (Number(speedSlider.value) > activeCap) {
+        speedSlider.value = activeCap;
+        speedLabel.textContent = `${activeCap.toFixed(1)}x`;
+        throttledSendSpeed(activeCap);
+    }
+}
+
+function throttledSendSpeed(val) {
+    const now = Date.now();
+    // if it's been less than 50ms, schedule a training call
+    if (now - lastSpeedSent < 50) {
+        if (speedThrottleTimer) clearTimeout(speedThrottleTimer);
+        speedThrottleTimer = setTimeout(() => {
+            lastSpeedSent = Date.now();
+            sendSpeed(val);
+        }, 50 - (now - lastSpeedSent));
+        return;
+    }
+    lastSpeedSent = now;
+    sendSpeed(val);
+}
+
 // Speed slider
 speedSlider.addEventListener('input', (e) => {
     const val = Number(e.target.value);
     speedLabel.textContent = `${val.toFixed(1)}x`;
-    sendSpeed(val);
+    throttledSendSpeed(val);
 });
 
 // Speed preset buttons
 presetButtons.forEach(btn => {
     btn.addEventListener('click', (e) => {
         const val = Number(btn.dataset.speed);
+        if (btn.disabled) return;
         speedSlider.value = val;
         speedLabel.textContent = `${val.toFixed(1)}x`;
         sendSpeed(val);
@@ -1418,6 +1514,43 @@ function closeEditModal() {
 }
 closeEditModalBtn.onclick = closeEditModal;
 cancelEditModalBtn.onclick = closeEditModal;
+
+if (galaxyToggleBtn) {
+    galaxyToggleBtn.onclick = () => {
+        isGalaxyModeActive = !isGalaxyModeActive;
+
+        if (!isGalaxyModeActive) {
+            currentLiveFrame = null;
+            previousLiveBodiesMap.clear();
+            if (typeof deathFades !== 'undefined') deathFades.clear();
+            if (typeof clearTrails === 'function') clearTrails();
+            updateGalaxySpeedConstraints(false);
+        } else {
+            updateGalaxySpeedConstraints(true);
+            // purge sandbox/placement bodies when entering Galaxy Mode
+            placementBodies = [];
+            placementPos = null;
+            placementHoverPos = null;
+            placementMode = false;
+            if (placementToggle) placementToggle.checked = false;
+            if (typeof placementControls !== 'undefined' && placementControls) {
+                placementControls.style.display = 'none';
+            }
+        }
+
+        sendGalaxyMode(isGalaxyModeActive);
+        
+        galaxyToggleBtn.style.borderColor = isGalaxyModeActive ? '#22c55e' : '#ef4444';
+        galaxyToggleBtn.style.background = isGalaxyModeActive ? 'rgba(34, 197, 94, 0.1)' : 'rgba(156, 36, 15, 0.1)';
+        console.log(`🌌 Galaxy Mode toggled: ${isGalaxyModeActive}`);
+    };
+}
+
+function sendGalaxyMode(enable) {
+    const cmd = enable ? 'GALAXY_ON' : 'GALAXY_OFF';
+    sendControl(cmd);
+    console.log(`📤 Sent Command: ${cmd}`);
+}
 
 function sendControl(cmd) {
     sendSimulationMessage('CONTROL', { command: cmd });

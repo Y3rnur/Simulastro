@@ -24,8 +24,10 @@ const (
 type ControlRequest_Command int32
 
 const (
-	ControlRequest_PLAY  ControlRequest_Command = 0
-	ControlRequest_PAUSE ControlRequest_Command = 1
+	ControlRequest_PLAY       ControlRequest_Command = 0
+	ControlRequest_PAUSE      ControlRequest_Command = 1
+	ControlRequest_GALAXY_ON  ControlRequest_Command = 2
+	ControlRequest_GALAXY_OFF ControlRequest_Command = 3
 )
 
 // Enum value maps for ControlRequest_Command.
@@ -33,10 +35,14 @@ var (
 	ControlRequest_Command_name = map[int32]string{
 		0: "PLAY",
 		1: "PAUSE",
+		2: "GALAXY_ON",
+		3: "GALAXY_OFF",
 	}
 	ControlRequest_Command_value = map[string]int32{
-		"PLAY":  0,
-		"PAUSE": 1,
+		"PLAY":       0,
+		"PAUSE":      1,
+		"GALAXY_ON":  2,
+		"GALAXY_OFF": 3,
 	}
 )
 
@@ -175,6 +181,7 @@ type TelemetryFrame struct {
 	FrameNumber   int64                  `protobuf:"varint,2,opt,name=frame_number,json=frameNumber,proto3" json:"frame_number,omitempty"`
 	Timestamp     float64                `protobuf:"fixed64,3,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Bodies        []*BodyState           `protobuf:"bytes,4,rep,name=bodies,proto3" json:"bodies,omitempty"`
+	FrameType     string                 `protobuf:"bytes,5,opt,name=frame_type,json=frameType,proto3" json:"frame_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -235,6 +242,13 @@ func (x *TelemetryFrame) GetBodies() []*BodyState {
 		return x.Bodies
 	}
 	return nil
+}
+
+func (x *TelemetryFrame) GetFrameType() string {
+	if x != nil {
+		return x.FrameType
+	}
+	return ""
 }
 
 // Acknowledgement
@@ -618,13 +632,15 @@ const file_simulation_proto_rawDesc = "" +
 	"\x02vx\x18\x05 \x01(\x01R\x02vx\x12\x0e\n" +
 	"\x02vy\x18\x06 \x01(\x01R\x02vy\x12\x16\n" +
 	"\x06radius\x18\a \x01(\x01R\x06radius\x12\x14\n" +
-	"\x05alive\x18\b \x01(\bR\x05alive\"\xa1\x01\n" +
+	"\x05alive\x18\b \x01(\bR\x05alive\"\xc0\x01\n" +
 	"\x0eTelemetryFrame\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
 	"\fframe_number\x18\x02 \x01(\x03R\vframeNumber\x12\x1c\n" +
 	"\ttimestamp\x18\x03 \x01(\x01R\ttimestamp\x12/\n" +
-	"\x06bodies\x18\x04 \x03(\v2\x17.astrophysics.BodyStateR\x06bodies\"O\n" +
+	"\x06bodies\x18\x04 \x03(\v2\x17.astrophysics.BodyStateR\x06bodies\x12\x1d\n" +
+	"\n" +
+	"frame_type\x18\x05 \x01(\tR\tframeType\"O\n" +
 	"\x12SimulationResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x1f\n" +
 	"\vsim_message\x18\x02 \x01(\tR\n" +
@@ -644,14 +660,17 @@ const file_simulation_proto_rawDesc = "" +
 	"\x06bodies\x18\x02 \x03(\v2\x17.astrophysics.BodyStateR\x06bodies\"I\n" +
 	"\x13UploadSceneResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x8f\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xae\x01\n" +
 	"\x0eControlRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12>\n" +
-	"\acommand\x18\x02 \x01(\x0e2$.astrophysics.ControlRequest.CommandR\acommand\"\x1e\n" +
+	"\acommand\x18\x02 \x01(\x0e2$.astrophysics.ControlRequest.CommandR\acommand\"=\n" +
 	"\aCommand\x12\b\n" +
 	"\x04PLAY\x10\x00\x12\t\n" +
-	"\x05PAUSE\x10\x01\"E\n" +
+	"\x05PAUSE\x10\x01\x12\r\n" +
+	"\tGALAXY_ON\x10\x02\x12\x0e\n" +
+	"\n" +
+	"GALAXY_OFF\x10\x03\"E\n" +
 	"\x0fControlResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage2\xbc\x01\n" +

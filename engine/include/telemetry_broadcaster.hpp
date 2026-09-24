@@ -47,6 +47,12 @@ public:
                     // populate body states
                     instance->populateTelemetry(frame_msg);
 
+                    if (instance->isGalaxyMode()) {
+                        frame_msg.set_frame_type("GALAXY_STATE");
+                    } else {
+                        frame_msg.set_frame_type("SIM_STATE");
+                    }
+
                     if (!writer->Write(frame_msg)) {
                         std::cerr << "[TelemetryBroadcaster] Stream broken for session: " << session_id << "\n";
                         break;
