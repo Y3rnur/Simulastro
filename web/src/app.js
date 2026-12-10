@@ -175,6 +175,10 @@ let speedThrottleTimer = null;
 // Lightweight mode for Galaxy Mode simulation (to tackle lag/freeze from too many bodies processed)
 let isLightweightMode = false;
 
+// QuadTree toggle binding
+const quadtreeToggle = document.getElementById('quadtreeToggle');
+let isQuadTreeActive = false;
+
 function updateAuthUI() {
     if (currentUser) {
         loggedOutView.style.display = 'none';
@@ -993,6 +997,38 @@ function renderSceneBase() {
     ctx.stroke(); 
 }
 
+function drawQuadTreeOverlay() {
+    const quadtreeToggle = document.getElementById('quadtreeToggle');
+    if (!quadtreeToggle || !quadtreeToggle.checked) return;
+    if (!currentLiveFrame || !currentLiveFrame.quadtreeNodes) return;
+
+    ctx.save();
+
+    for (const node of currentLiveFrame.quadtreeNodes) {
+        // convert center world coordinates to top-left world coordinates
+        const topLeftX = node.x - node.width / 2;
+        const topLeftY = node.y - node.height / 2;
+
+        // map top-left world position to screen coordinates
+        const { x: sx, y: sy } = worldToScreen(topLeftX, topLeftY);
+        const screenWidth = node.width * ZOOM_SCALE;
+        const screenHeight = node.height * ZOOM_SCALE;
+
+        // style leaves and internal nodes
+        if (node.isLeaf) {
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.4)';
+            ctx.lineWidth = 1.5;
+        } else {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.15);';
+            ctx.lineWidth = 1;
+        }
+
+        ctx.strokeRect(sx, sy, screenWidth, screenHeight);
+    }
+
+    ctx.restore();
+}
+
 function drawPlacementOverlay() {
     if (!placementMode || currentHistoryFrame) return;
 
@@ -1144,6 +1180,8 @@ function renderLoop(now) {
     }
 
     drawPlacementOverlay();
+
+    drawQuadTreeOverlay();
 
     // pinned inspector card telemetry tick
     if (pinnedBodyId) {
@@ -1604,6 +1642,22 @@ function sendGalaxyMode(enable) {
     const cmd = enable ? 'GALAXY_ON' : 'GALAXY_OFF';
     sendControl(cmd);
     console.log(`📤 Sent Command: ${cmd}`);
+}
+
+function sendQuadTreeMode(enable) {
+    const cmd = enable ? 'QUADTREE_ON' : 'QUADTREE_OFF';
+    sendControl(cmd);
+    console.log(`📤 Sent Command: ${cmd}`)
+}
+
+if (quadtreeToggle) {
+    quadtreeToggle.onchange = () => {
+        isQuadTreeActive = quadtreeToggle.checked;
+        sendQuadTreeMode(isQuadTreeActive);
+
+        quadtreeToggle.style.accentColor = isQuadTreeActive ? '#22c55e' : '#38bdf8';
+        console.log(`🌳 QuadTree Mode toggled: ${isQuadTreeActive}`);
+    }
 }
 
 function sendControl(cmd) {

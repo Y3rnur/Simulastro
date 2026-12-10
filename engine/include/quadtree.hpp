@@ -5,6 +5,7 @@
 #include <memory>
 #include <cmath>
 #include "body.hpp"
+#include "simulation.pb.h"
 
 class QuadTreeNode {
 public:
@@ -142,6 +143,29 @@ public:
             for (int i = 0; i < 4; ++i) {
                 if (children[i]) {
                     children[i]->calculateForce(target_body, ax, ay, theta);
+                }
+            }
+        }
+    }
+
+    void collectNodes(std::vector<astrophysics::QuadTreeNodeData>& out_nodes, int depth = 0) const {
+        if (mass == 0.0) return;
+
+        astrophysics::QuadTreeNodeData node_data;
+        node_data.set_x(x);
+        node_data.set_y(y);
+        node_data.set_width(width);
+        node_data.set_height(height);
+        node_data.set_is_leaf(!is_internal);
+        node_data.set_depth(depth);
+
+        out_nodes.push_back(node_data);
+
+        // recursively collect from children if internal
+        if (is_internal) {
+            for (int i = 0; i < 4; ++i) {
+                if (children[i]) {
+                    children[i]->collectNodes(out_nodes, depth + 1);
                 }
             }
         }

@@ -36,6 +36,8 @@ private:
     const double SWALLOW_RADIUS = 30.0;
     const double SPAWN_RADIUS = 10000.0;
 
+    bool m_quadtree_mode = false;
+
     // Helper to build a quadtree for a given set of bodies
     QuadTreeNode build_quadtree(const std::vector<Body>& bodies) {
         // Find bounding box encompassing all active bodies
@@ -294,6 +296,11 @@ public:
         }
     }
 
+    void setQuadTreeMode(bool enabled) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_quadtree_mode = enabled;
+    }
+
     bool isRunning() {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_is_running;
@@ -339,7 +346,9 @@ public:
         std::lock_guard<std::mutex> lock(m_mutex);
         frame_msg.set_frame_number(m_frame);
         frame_msg.set_timestamp(m_current_time);
+
         frame_msg.clear_bodies();
+        frame_msg.clear_quadtree_nodes();
 
         for (const auto& body : m_bodies) {
             auto* state_msg = frame_msg.add_bodies();
@@ -351,6 +360,18 @@ public:
             state_msg->set_vy(body.state.vy);
             state_msg->set_radius(body.radius);
             state_msg->set_alive(body.alive);
+        }
+
+        if (m_scene_loaded && !m_bodies.empty() && m_quadtree_mode) {
+            QuadTreeNode root_tree = build_quadtree(m_bodies);
+
+            std::vector<astrophysics::QuadTreeNodeData> node_telemetry;
+            root_tree.collectNodes(node_telemetry);
+
+            for (const auto& node : node_telemetry) {
+                auto* added_node = frame_msg.add_quadtree_nodes();
+                *added_node = node;
+            }
         }
     }
 };

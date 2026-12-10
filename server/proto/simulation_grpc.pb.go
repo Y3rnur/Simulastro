@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v3.12.4
-// source: simulation.proto
+// source: proto/simulation.proto
 
 package proto
 
@@ -149,7 +149,7 @@ var SimulationService_ServiceDesc = grpc.ServiceDesc{
 			ClientStreams: true,
 		},
 	},
-	Metadata: "simulation.proto",
+	Metadata: "proto/simulation.proto",
 }
 
 const (
@@ -255,7 +255,7 @@ var SpeedService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "simulation.proto",
+	Metadata: "proto/simulation.proto",
 }
 
 const (
@@ -357,5 +357,5 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "simulation.proto",
+	Metadata: "proto/simulation.proto",
 }

@@ -40,6 +40,14 @@ public:
                 instance->setGalaxyMode(false);
                 response->set_message("Galaxy Mode disabled for session: " + session_id);
                 break;
+            case astrophysics::ControlRequest::QUADTREE_ON:
+                instance->setQuadTreeMode(true);
+                response->set_message("QuadTree mode enabled for session: " + session_id);
+                break;
+            case astrophysics::ControlRequest::QUADTREE_OFF:
+                instance->setQuadTreeMode(false);
+                response->set_message("QuadTree mode disabled for session: " + session_id);
+                break;
             default:
                 response->set_message("Unknown control command");
                 response->set_success(false);

@@ -21,6 +21,16 @@ message BodyState {
   bool alive = 8;
 }
 
+// Data structure representing a single QuadTree bounding box node for telemetry debugging
+message QuadTreeNodeData {
+  double x = 1;
+  double y = 2;
+  double width = 3;
+  double height = 4;
+  bool is_leaf = 5;
+  int32 depth = 6;
+}
+
 // A collection of all bodies in the universe at a specific moment in time
 message TelemetryFrame {
   string session_id = 1;
@@ -28,6 +38,7 @@ message TelemetryFrame {
   double timestamp = 3;
   repeated BodyState bodies = 4;
   string frame_type = 5;
+  repeated QuadTreeNodeData quadtree_nodes = 6;
 }
 
 // Acknowledgement
@@ -71,6 +82,8 @@ message ControlRequest {
     PAUSE = 1;
     GALAXY_ON = 2;
     GALAXY_OFF = 3;
+    QUADTREE_ON = 4;
+    QUADTREE_OFF = 5;
   }
   Command command = 2;
 }

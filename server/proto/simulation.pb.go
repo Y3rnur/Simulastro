@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.12.4
-// source: simulation.proto
+// source: proto/simulation.proto
 
 package proto
 
@@ -24,10 +24,12 @@ const (
 type ControlRequest_Command int32
 
 const (
-	ControlRequest_PLAY       ControlRequest_Command = 0
-	ControlRequest_PAUSE      ControlRequest_Command = 1
-	ControlRequest_GALAXY_ON  ControlRequest_Command = 2
-	ControlRequest_GALAXY_OFF ControlRequest_Command = 3
+	ControlRequest_PLAY         ControlRequest_Command = 0
+	ControlRequest_PAUSE        ControlRequest_Command = 1
+	ControlRequest_GALAXY_ON    ControlRequest_Command = 2
+	ControlRequest_GALAXY_OFF   ControlRequest_Command = 3
+	ControlRequest_QUADTREE_ON  ControlRequest_Command = 4
+	ControlRequest_QUADTREE_OFF ControlRequest_Command = 5
 )
 
 // Enum value maps for ControlRequest_Command.
@@ -37,12 +39,16 @@ var (
 		1: "PAUSE",
 		2: "GALAXY_ON",
 		3: "GALAXY_OFF",
+		4: "QUADTREE_ON",
+		5: "QUADTREE_OFF",
 	}
 	ControlRequest_Command_value = map[string]int32{
-		"PLAY":       0,
-		"PAUSE":      1,
-		"GALAXY_ON":  2,
-		"GALAXY_OFF": 3,
+		"PLAY":         0,
+		"PAUSE":        1,
+		"GALAXY_ON":    2,
+		"GALAXY_OFF":   3,
+		"QUADTREE_ON":  4,
+		"QUADTREE_OFF": 5,
 	}
 )
 
@@ -57,11 +63,11 @@ func (x ControlRequest_Command) String() string {
 }
 
 func (ControlRequest_Command) Descriptor() protoreflect.EnumDescriptor {
-	return file_simulation_proto_enumTypes[0].Descriptor()
+	return file_proto_simulation_proto_enumTypes[0].Descriptor()
 }
 
 func (ControlRequest_Command) Type() protoreflect.EnumType {
-	return &file_simulation_proto_enumTypes[0]
+	return &file_proto_simulation_proto_enumTypes[0]
 }
 
 func (x ControlRequest_Command) Number() protoreflect.EnumNumber {
@@ -70,7 +76,7 @@ func (x ControlRequest_Command) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ControlRequest_Command.Descriptor instead.
 func (ControlRequest_Command) EnumDescriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{7, 0}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{8, 0}
 }
 
 // Data structure representing a single celestial body state
@@ -90,7 +96,7 @@ type BodyState struct {
 
 func (x *BodyState) Reset() {
 	*x = BodyState{}
-	mi := &file_simulation_proto_msgTypes[0]
+	mi := &file_proto_simulation_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -102,7 +108,7 @@ func (x *BodyState) String() string {
 func (*BodyState) ProtoMessage() {}
 
 func (x *BodyState) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[0]
+	mi := &file_proto_simulation_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -115,7 +121,7 @@ func (x *BodyState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyState.ProtoReflect.Descriptor instead.
 func (*BodyState) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{0}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *BodyState) GetId() int32 {
@@ -174,6 +180,91 @@ func (x *BodyState) GetAlive() bool {
 	return false
 }
 
+// Data structure representing a single QuadTree bounding box node for telemetry debugging
+type QuadTreeNodeData struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	X             float64                `protobuf:"fixed64,1,opt,name=x,proto3" json:"x,omitempty"`
+	Y             float64                `protobuf:"fixed64,2,opt,name=y,proto3" json:"y,omitempty"`
+	Width         float64                `protobuf:"fixed64,3,opt,name=width,proto3" json:"width,omitempty"`
+	Height        float64                `protobuf:"fixed64,4,opt,name=height,proto3" json:"height,omitempty"`
+	IsLeaf        bool                   `protobuf:"varint,5,opt,name=is_leaf,json=isLeaf,proto3" json:"is_leaf,omitempty"`
+	Depth         int32                  `protobuf:"varint,6,opt,name=depth,proto3" json:"depth,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuadTreeNodeData) Reset() {
+	*x = QuadTreeNodeData{}
+	mi := &file_proto_simulation_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuadTreeNodeData) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuadTreeNodeData) ProtoMessage() {}
+
+func (x *QuadTreeNodeData) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_simulation_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuadTreeNodeData.ProtoReflect.Descriptor instead.
+func (*QuadTreeNodeData) Descriptor() ([]byte, []int) {
+	return file_proto_simulation_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *QuadTreeNodeData) GetX() float64 {
+	if x != nil {
+		return x.X
+	}
+	return 0
+}
+
+func (x *QuadTreeNodeData) GetY() float64 {
+	if x != nil {
+		return x.Y
+	}
+	return 0
+}
+
+func (x *QuadTreeNodeData) GetWidth() float64 {
+	if x != nil {
+		return x.Width
+	}
+	return 0
+}
+
+func (x *QuadTreeNodeData) GetHeight() float64 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
+func (x *QuadTreeNodeData) GetIsLeaf() bool {
+	if x != nil {
+		return x.IsLeaf
+	}
+	return false
+}
+
+func (x *QuadTreeNodeData) GetDepth() int32 {
+	if x != nil {
+		return x.Depth
+	}
+	return 0
+}
+
 // A collection of all bodies in the universe at a specific moment in time
 type TelemetryFrame struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -182,13 +273,14 @@ type TelemetryFrame struct {
 	Timestamp     float64                `protobuf:"fixed64,3,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Bodies        []*BodyState           `protobuf:"bytes,4,rep,name=bodies,proto3" json:"bodies,omitempty"`
 	FrameType     string                 `protobuf:"bytes,5,opt,name=frame_type,json=frameType,proto3" json:"frame_type,omitempty"`
+	QuadtreeNodes []*QuadTreeNodeData    `protobuf:"bytes,6,rep,name=quadtree_nodes,json=quadtreeNodes,proto3" json:"quadtree_nodes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TelemetryFrame) Reset() {
 	*x = TelemetryFrame{}
-	mi := &file_simulation_proto_msgTypes[1]
+	mi := &file_proto_simulation_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -200,7 +292,7 @@ func (x *TelemetryFrame) String() string {
 func (*TelemetryFrame) ProtoMessage() {}
 
 func (x *TelemetryFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[1]
+	mi := &file_proto_simulation_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -213,7 +305,7 @@ func (x *TelemetryFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelemetryFrame.ProtoReflect.Descriptor instead.
 func (*TelemetryFrame) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{1}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *TelemetryFrame) GetSessionId() string {
@@ -251,6 +343,13 @@ func (x *TelemetryFrame) GetFrameType() string {
 	return ""
 }
 
+func (x *TelemetryFrame) GetQuadtreeNodes() []*QuadTreeNodeData {
+	if x != nil {
+		return x.QuadtreeNodes
+	}
+	return nil
+}
+
 // Acknowledgement
 type SimulationResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -262,7 +361,7 @@ type SimulationResponse struct {
 
 func (x *SimulationResponse) Reset() {
 	*x = SimulationResponse{}
-	mi := &file_simulation_proto_msgTypes[2]
+	mi := &file_proto_simulation_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -274,7 +373,7 @@ func (x *SimulationResponse) String() string {
 func (*SimulationResponse) ProtoMessage() {}
 
 func (x *SimulationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[2]
+	mi := &file_proto_simulation_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -287,7 +386,7 @@ func (x *SimulationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SimulationResponse.ProtoReflect.Descriptor instead.
 func (*SimulationResponse) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{2}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SimulationResponse) GetSuccess() bool {
@@ -315,7 +414,7 @@ type SpeedRequest struct {
 
 func (x *SpeedRequest) Reset() {
 	*x = SpeedRequest{}
-	mi := &file_simulation_proto_msgTypes[3]
+	mi := &file_proto_simulation_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -327,7 +426,7 @@ func (x *SpeedRequest) String() string {
 func (*SpeedRequest) ProtoMessage() {}
 
 func (x *SpeedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[3]
+	mi := &file_proto_simulation_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -340,7 +439,7 @@ func (x *SpeedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedRequest.ProtoReflect.Descriptor instead.
 func (*SpeedRequest) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{3}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SpeedRequest) GetSessionId() string {
@@ -367,7 +466,7 @@ type SpeedResponse struct {
 
 func (x *SpeedResponse) Reset() {
 	*x = SpeedResponse{}
-	mi := &file_simulation_proto_msgTypes[4]
+	mi := &file_proto_simulation_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -379,7 +478,7 @@ func (x *SpeedResponse) String() string {
 func (*SpeedResponse) ProtoMessage() {}
 
 func (x *SpeedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[4]
+	mi := &file_proto_simulation_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -392,7 +491,7 @@ func (x *SpeedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedResponse.ProtoReflect.Descriptor instead.
 func (*SpeedResponse) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{4}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SpeedResponse) GetOk() bool {
@@ -420,7 +519,7 @@ type UploadSceneRequest struct {
 
 func (x *UploadSceneRequest) Reset() {
 	*x = UploadSceneRequest{}
-	mi := &file_simulation_proto_msgTypes[5]
+	mi := &file_proto_simulation_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -432,7 +531,7 @@ func (x *UploadSceneRequest) String() string {
 func (*UploadSceneRequest) ProtoMessage() {}
 
 func (x *UploadSceneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[5]
+	mi := &file_proto_simulation_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -445,7 +544,7 @@ func (x *UploadSceneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadSceneRequest.ProtoReflect.Descriptor instead.
 func (*UploadSceneRequest) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{5}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UploadSceneRequest) GetSessionId() string {
@@ -473,7 +572,7 @@ type UploadSceneResponse struct {
 
 func (x *UploadSceneResponse) Reset() {
 	*x = UploadSceneResponse{}
-	mi := &file_simulation_proto_msgTypes[6]
+	mi := &file_proto_simulation_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -485,7 +584,7 @@ func (x *UploadSceneResponse) String() string {
 func (*UploadSceneResponse) ProtoMessage() {}
 
 func (x *UploadSceneResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[6]
+	mi := &file_proto_simulation_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -498,7 +597,7 @@ func (x *UploadSceneResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadSceneResponse.ProtoReflect.Descriptor instead.
 func (*UploadSceneResponse) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{6}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UploadSceneResponse) GetSuccess() bool {
@@ -525,7 +624,7 @@ type ControlRequest struct {
 
 func (x *ControlRequest) Reset() {
 	*x = ControlRequest{}
-	mi := &file_simulation_proto_msgTypes[7]
+	mi := &file_proto_simulation_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -537,7 +636,7 @@ func (x *ControlRequest) String() string {
 func (*ControlRequest) ProtoMessage() {}
 
 func (x *ControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[7]
+	mi := &file_proto_simulation_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -550,7 +649,7 @@ func (x *ControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlRequest.ProtoReflect.Descriptor instead.
 func (*ControlRequest) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{7}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ControlRequest) GetSessionId() string {
@@ -577,7 +676,7 @@ type ControlResponse struct {
 
 func (x *ControlResponse) Reset() {
 	*x = ControlResponse{}
-	mi := &file_simulation_proto_msgTypes[8]
+	mi := &file_proto_simulation_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -589,7 +688,7 @@ func (x *ControlResponse) String() string {
 func (*ControlResponse) ProtoMessage() {}
 
 func (x *ControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_simulation_proto_msgTypes[8]
+	mi := &file_proto_simulation_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -602,7 +701,7 @@ func (x *ControlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlResponse.ProtoReflect.Descriptor instead.
 func (*ControlResponse) Descriptor() ([]byte, []int) {
-	return file_simulation_proto_rawDescGZIP(), []int{8}
+	return file_proto_simulation_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ControlResponse) GetSuccess() bool {
@@ -619,11 +718,11 @@ func (x *ControlResponse) GetMessage() string {
 	return ""
 }
 
-var File_simulation_proto protoreflect.FileDescriptor
+var File_proto_simulation_proto protoreflect.FileDescriptor
 
-const file_simulation_proto_rawDesc = "" +
+const file_proto_simulation_proto_rawDesc = "" +
 	"\n" +
-	"\x10simulation.proto\x12\fastrophysics\"\x99\x01\n" +
+	"\x16proto/simulation.proto\x12\fastrophysics\"\x99\x01\n" +
 	"\tBodyState\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x12\n" +
 	"\x04mass\x18\x02 \x01(\x01R\x04mass\x12\f\n" +
@@ -632,7 +731,14 @@ const file_simulation_proto_rawDesc = "" +
 	"\x02vx\x18\x05 \x01(\x01R\x02vx\x12\x0e\n" +
 	"\x02vy\x18\x06 \x01(\x01R\x02vy\x12\x16\n" +
 	"\x06radius\x18\a \x01(\x01R\x06radius\x12\x14\n" +
-	"\x05alive\x18\b \x01(\bR\x05alive\"\xc0\x01\n" +
+	"\x05alive\x18\b \x01(\bR\x05alive\"\x8b\x01\n" +
+	"\x10QuadTreeNodeData\x12\f\n" +
+	"\x01x\x18\x01 \x01(\x01R\x01x\x12\f\n" +
+	"\x01y\x18\x02 \x01(\x01R\x01y\x12\x14\n" +
+	"\x05width\x18\x03 \x01(\x01R\x05width\x12\x16\n" +
+	"\x06height\x18\x04 \x01(\x01R\x06height\x12\x17\n" +
+	"\ais_leaf\x18\x05 \x01(\bR\x06isLeaf\x12\x14\n" +
+	"\x05depth\x18\x06 \x01(\x05R\x05depth\"\x87\x02\n" +
 	"\x0eTelemetryFrame\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
@@ -640,7 +746,8 @@ const file_simulation_proto_rawDesc = "" +
 	"\ttimestamp\x18\x03 \x01(\x01R\ttimestamp\x12/\n" +
 	"\x06bodies\x18\x04 \x03(\v2\x17.astrophysics.BodyStateR\x06bodies\x12\x1d\n" +
 	"\n" +
-	"frame_type\x18\x05 \x01(\tR\tframeType\"O\n" +
+	"frame_type\x18\x05 \x01(\tR\tframeType\x12E\n" +
+	"\x0equadtree_nodes\x18\x06 \x03(\v2\x1e.astrophysics.QuadTreeNodeDataR\rquadtreeNodes\"O\n" +
 	"\x12SimulationResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x1f\n" +
 	"\vsim_message\x18\x02 \x01(\tR\n" +
@@ -660,17 +767,19 @@ const file_simulation_proto_rawDesc = "" +
 	"\x06bodies\x18\x02 \x03(\v2\x17.astrophysics.BodyStateR\x06bodies\"I\n" +
 	"\x13UploadSceneResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xae\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xd1\x01\n" +
 	"\x0eControlRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12>\n" +
-	"\acommand\x18\x02 \x01(\x0e2$.astrophysics.ControlRequest.CommandR\acommand\"=\n" +
+	"\acommand\x18\x02 \x01(\x0e2$.astrophysics.ControlRequest.CommandR\acommand\"`\n" +
 	"\aCommand\x12\b\n" +
 	"\x04PLAY\x10\x00\x12\t\n" +
 	"\x05PAUSE\x10\x01\x12\r\n" +
 	"\tGALAXY_ON\x10\x02\x12\x0e\n" +
 	"\n" +
-	"GALAXY_OFF\x10\x03\"E\n" +
+	"GALAXY_OFF\x10\x03\x12\x0f\n" +
+	"\vQUADTREE_ON\x10\x04\x12\x10\n" +
+	"\fQUADTREE_OFF\x10\x05\"E\n" +
 	"\x0fControlResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage2\xbc\x01\n" +
@@ -683,71 +792,73 @@ const file_simulation_proto_rawDesc = "" +
 	"\aControl\x12\x1c.astrophysics.ControlRequest\x1a\x1d.astrophysics.ControlResponseB8Z6github.com/yernur/astrophysics_simulation/server/protob\x06proto3"
 
 var (
-	file_simulation_proto_rawDescOnce sync.Once
-	file_simulation_proto_rawDescData []byte
+	file_proto_simulation_proto_rawDescOnce sync.Once
+	file_proto_simulation_proto_rawDescData []byte
 )
 
-func file_simulation_proto_rawDescGZIP() []byte {
-	file_simulation_proto_rawDescOnce.Do(func() {
-		file_simulation_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_simulation_proto_rawDesc), len(file_simulation_proto_rawDesc)))
+func file_proto_simulation_proto_rawDescGZIP() []byte {
+	file_proto_simulation_proto_rawDescOnce.Do(func() {
+		file_proto_simulation_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_proto_simulation_proto_rawDesc), len(file_proto_simulation_proto_rawDesc)))
 	})
-	return file_simulation_proto_rawDescData
+	return file_proto_simulation_proto_rawDescData
 }
 
-var file_simulation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_simulation_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
-var file_simulation_proto_goTypes = []any{
+var file_proto_simulation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_proto_simulation_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_proto_simulation_proto_goTypes = []any{
 	(ControlRequest_Command)(0), // 0: astrophysics.ControlRequest.Command
 	(*BodyState)(nil),           // 1: astrophysics.BodyState
-	(*TelemetryFrame)(nil),      // 2: astrophysics.TelemetryFrame
-	(*SimulationResponse)(nil),  // 3: astrophysics.SimulationResponse
-	(*SpeedRequest)(nil),        // 4: astrophysics.SpeedRequest
-	(*SpeedResponse)(nil),       // 5: astrophysics.SpeedResponse
-	(*UploadSceneRequest)(nil),  // 6: astrophysics.UploadSceneRequest
-	(*UploadSceneResponse)(nil), // 7: astrophysics.UploadSceneResponse
-	(*ControlRequest)(nil),      // 8: astrophysics.ControlRequest
-	(*ControlResponse)(nil),     // 9: astrophysics.ControlResponse
+	(*QuadTreeNodeData)(nil),    // 2: astrophysics.QuadTreeNodeData
+	(*TelemetryFrame)(nil),      // 3: astrophysics.TelemetryFrame
+	(*SimulationResponse)(nil),  // 4: astrophysics.SimulationResponse
+	(*SpeedRequest)(nil),        // 5: astrophysics.SpeedRequest
+	(*SpeedResponse)(nil),       // 6: astrophysics.SpeedResponse
+	(*UploadSceneRequest)(nil),  // 7: astrophysics.UploadSceneRequest
+	(*UploadSceneResponse)(nil), // 8: astrophysics.UploadSceneResponse
+	(*ControlRequest)(nil),      // 9: astrophysics.ControlRequest
+	(*ControlResponse)(nil),     // 10: astrophysics.ControlResponse
 }
-var file_simulation_proto_depIdxs = []int32{
-	1, // 0: astrophysics.TelemetryFrame.bodies:type_name -> astrophysics.BodyState
-	1, // 1: astrophysics.UploadSceneRequest.bodies:type_name -> astrophysics.BodyState
-	0, // 2: astrophysics.ControlRequest.command:type_name -> astrophysics.ControlRequest.Command
-	2, // 3: astrophysics.SimulationService.StreamTelemetry:input_type -> astrophysics.TelemetryFrame
-	6, // 4: astrophysics.SimulationService.UploadScene:input_type -> astrophysics.UploadSceneRequest
-	4, // 5: astrophysics.SpeedService.UpdateSpeed:input_type -> astrophysics.SpeedRequest
-	8, // 6: astrophysics.ControlService.Control:input_type -> astrophysics.ControlRequest
-	3, // 7: astrophysics.SimulationService.StreamTelemetry:output_type -> astrophysics.SimulationResponse
-	7, // 8: astrophysics.SimulationService.UploadScene:output_type -> astrophysics.UploadSceneResponse
-	5, // 9: astrophysics.SpeedService.UpdateSpeed:output_type -> astrophysics.SpeedResponse
-	9, // 10: astrophysics.ControlService.Control:output_type -> astrophysics.ControlResponse
-	7, // [7:11] is the sub-list for method output_type
-	3, // [3:7] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+var file_proto_simulation_proto_depIdxs = []int32{
+	1,  // 0: astrophysics.TelemetryFrame.bodies:type_name -> astrophysics.BodyState
+	2,  // 1: astrophysics.TelemetryFrame.quadtree_nodes:type_name -> astrophysics.QuadTreeNodeData
+	1,  // 2: astrophysics.UploadSceneRequest.bodies:type_name -> astrophysics.BodyState
+	0,  // 3: astrophysics.ControlRequest.command:type_name -> astrophysics.ControlRequest.Command
+	3,  // 4: astrophysics.SimulationService.StreamTelemetry:input_type -> astrophysics.TelemetryFrame
+	7,  // 5: astrophysics.SimulationService.UploadScene:input_type -> astrophysics.UploadSceneRequest
+	5,  // 6: astrophysics.SpeedService.UpdateSpeed:input_type -> astrophysics.SpeedRequest
+	9,  // 7: astrophysics.ControlService.Control:input_type -> astrophysics.ControlRequest
+	4,  // 8: astrophysics.SimulationService.StreamTelemetry:output_type -> astrophysics.SimulationResponse
+	8,  // 9: astrophysics.SimulationService.UploadScene:output_type -> astrophysics.UploadSceneResponse
+	6,  // 10: astrophysics.SpeedService.UpdateSpeed:output_type -> astrophysics.SpeedResponse
+	10, // 11: astrophysics.ControlService.Control:output_type -> astrophysics.ControlResponse
+	8,  // [8:12] is the sub-list for method output_type
+	4,  // [4:8] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_simulation_proto_init() }
-func file_simulation_proto_init() {
-	if File_simulation_proto != nil {
+func init() { file_proto_simulation_proto_init() }
+func file_proto_simulation_proto_init() {
+	if File_proto_simulation_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_simulation_proto_rawDesc), len(file_simulation_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_simulation_proto_rawDesc), len(file_proto_simulation_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   3,
 		},
-		GoTypes:           file_simulation_proto_goTypes,
-		DependencyIndexes: file_simulation_proto_depIdxs,
-		EnumInfos:         file_simulation_proto_enumTypes,
-		MessageInfos:      file_simulation_proto_msgTypes,
+		GoTypes:           file_proto_simulation_proto_goTypes,
+		DependencyIndexes: file_proto_simulation_proto_depIdxs,
+		EnumInfos:         file_proto_simulation_proto_enumTypes,
+		MessageInfos:      file_proto_simulation_proto_msgTypes,
 	}.Build()
-	File_simulation_proto = out.File
-	file_simulation_proto_goTypes = nil
-	file_simulation_proto_depIdxs = nil
+	File_proto_simulation_proto = out.File
+	file_proto_simulation_proto_goTypes = nil
+	file_proto_simulation_proto_depIdxs = nil
 }

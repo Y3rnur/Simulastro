@@ -160,6 +160,36 @@ func handleControl(c *Client, cmd string) {
 			}
 		}
 		log.Println("🌌 Galaxy Mode Disabled")
+	case "QUADTREE_ON":
+		if c.Hub.ControlClient != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+
+			_, err := c.Hub.ControlClient.Control(ctx, &pb.ControlRequest{
+				Command:   pb.ControlRequest_QUADTREE_ON,
+				SessionId: c.SessionID,
+			})
+			if err != nil {
+				c.SendError("Failed to enable QuadTree")
+				return
+			}
+		}
+		log.Println("🌳 QuadTree Visualization Enabled")
+	case "QUADTREE_OFF":
+		if c.Hub.ControlClient != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+
+			_, err := c.Hub.ControlClient.Control(ctx, &pb.ControlRequest{
+				Command:   pb.ControlRequest_QUADTREE_OFF,
+				SessionId: c.SessionID,
+			})
+			if err != nil {
+				c.SendError("Failed to disable QuadTree")
+				return
+			}
+		}
+		log.Println("🌳 QuadTree Visualization Disabled")
 	default:
 		c.SendError("Invalid control command: " + cmd)
 	}
