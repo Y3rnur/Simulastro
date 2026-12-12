@@ -6,3 +6,4 @@
 .idea/
 engine/build/
 engine/src/generated/
+server/bin

@@ -57,3 +57,25 @@ endif()
 
 # Informative print statement when configuring
 message(STATUS "Configuring Astrophysics Engine with C++20 support...")
+
+# Enable CTest and register unit tests
+enable_testing()
+
+add_executable(unit_tests
+	"${CMAKE_CURRENT_SOURCE_DIR}/tests/test_physics.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/generated/simulation.pb.cc"
+)
+
+target_include_directories(unit_tests PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/include"
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/generated"
+	${Protobuf_INCLUDE_DIRS}
+)
+
+if(TARGET Protobuf::libprotobuf)
+	target_link_libraries(unit_tests PRIVATE Protobuf::libprotobuf)
+else()
+	target_link_libraries(unit_tests PRIVATE ${Protobuf_LIBRARIES})
+endif()
+
+add_test(NAME PhysicsAndQuadTreeTests COMMAND unit_tests)
