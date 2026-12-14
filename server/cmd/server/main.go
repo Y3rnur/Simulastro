@@ -99,10 +99,17 @@ func main() {
 	}
 	defer dbPool.Close()
 
-	if err := dbPool.Ping(ctx); err != nil {
-		log.Fatalf("❌ Database ping failed: %v", err)
+	for i := 1; i <= 5; i++ {
+		if err = dbPool.Ping(ctx); err == nil {
+			fmt.Println("📦 Successfully connected to PostgreSQL database pool!")
+			break
+		}
+		log.Printf("⏳ Waiting for Neon DB to wake up (attempt %d/5): %v", i, err)
+		time.Sleep(2 * time.Second)
 	}
-	fmt.Println("📦 Successfully connected to PostgreSQL database pool!")
+	if err != nil {
+		log.Fatalf("❌ Database ping failed after retries: %v", err)
+	}
 
 	if err := db.RunMigrations(ctx, dbPool); err != nil {
 		log.Fatalf("❌ Failed to apply database migrations: %v", err)

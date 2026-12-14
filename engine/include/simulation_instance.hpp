@@ -93,7 +93,7 @@ private:
         m_bodies.insert(m_bodies.begin(), anchor);
 
         // Generate an initial disk of orbiting particles (e.g., 150 bodies)
-        int num_particles = 400;
+        int num_particles = 100;
         for (int i = 0; i < num_particles; ++i) {
             // Distribute particles between SWALLOW_RADIUS and SPAWN_RADIUS
             double r = SWALLOW_RADIUS + (static_cast<double>(rand()) / RAND_MAX) * (SPAWN_RADIUS - SWALLOW_RADIUS);
