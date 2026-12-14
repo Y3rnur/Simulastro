@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: simulastro-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: some_strong_password
+      POSTGRES_DB: astrophysics_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d astrophysics_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: simulastro-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: postgres://postgres:some_strong_password@postgres:5432/astrophysics_db?sslmode=disable
+      ENGINE_ADDR: engine:50052
+      GRPC_PORT: ":50051"
+      HTTP_PORT: ":8080"
+      WEB_DIR: /app/web
+    ports:
+      - "8080:8080"
+      - "50051:50051"
+  
+  engine:
+    build:
+      context: .
+      dockerfile: engine/Dockerfile
+    container_name: simulastro-engine
+    depends_on:
+      - server
+    environment:
+      GO_HUB_ADDR: server:50051
+      ENGINE_PORT: "0.0.0.0:50052"
+    ports:
+      - "50052:50052"
+  
+volumes:
+  pgdata:

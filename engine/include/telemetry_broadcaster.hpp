@@ -21,56 +21,61 @@ public:
 
     // background loop that continuously sweeps active sessions and streams telemetry
     void StartStreaming(std::shared_ptr<SimulationManager> manager, std::atomic<bool>& running) {
-        grpc::ClientContext context;
-        astrophysics::SimulationResponse response;
-
-        auto writer = stub_->StreamTelemetry(&context, &response);
-        if (!writer) {
-            std::cerr << "[TelemetryBroadcaster] Failed to open telemetry stream to Go server!\n";
-            return;
-        }
-
         const auto target_frame_duration = std::chrono::milliseconds(16);   // 60 fps
 
         while (running) {
-            auto start_time = std::chrono::steady_clock::now();
+            grpc::ClientContext context;
+            astrophysics::SimulationResponse response;
 
-            auto instances = manager->getAllActiveInstancesSnapshot();
+            auto writer = stub_->StreamTelemetry(&context, &response);
+            if (!writer) {
+                std::cerr << "[TelemetryBroadcaster] Failed to open telemetry stream, retrying in 1s...\n";
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                continue;
+            }
 
-            for (const auto& [session_id, instance] : instances) {
-                if (instance && instance->isRunning() && instance->isSceneLoaded()) {
-                    astrophysics::TelemetryFrame frame_msg;
+            bool stream_ok = true;
+            while (running && stream_ok) {
+                auto start_time = std::chrono::steady_clock::now();
+                auto instances = manager->getAllActiveInstancesSnapshot();
 
-                    // inject the session id
-                    frame_msg.set_session_id(session_id);
+                for (const auto& [session_id, instance] : instances) {
+                    if (instance && instance->isRunning() && instance->isSceneLoaded()) {
+                        astrophysics::TelemetryFrame frame_msg;
 
-                    // populate body states
-                    instance->populateTelemetry(frame_msg);
+                        // inject the session id
+                        frame_msg.set_session_id(session_id);
 
-                    if (instance->isGalaxyMode()) {
-                        frame_msg.set_frame_type("GALAXY_STATE");
-                    } else {
-                        frame_msg.set_frame_type("SIM_STATE");
+                        // populate body states
+                        instance->populateTelemetry(frame_msg);
+
+                        if (instance->isGalaxyMode()) {
+                            frame_msg.set_frame_type("GALAXY_STATE");
+                        } else {
+                            frame_msg.set_frame_type("SIM_STATE");
+                        }
+
+                        if (!writer->Write(frame_msg)) {
+                            std::cerr << "[TelemetryBroadcaster] Stream broken for session: " << session_id << " (reconnecting...)\n";
+                            stream_ok = false;
+                            break;
+                        }
                     }
+                }
 
-                    if (!writer->Write(frame_msg)) {
-                        std::cerr << "[TelemetryBroadcaster] Stream broken for session: " << session_id << "\n";
-                        break;
-                    }
+                // rate limiter to maintain steady 60 FPS telemetry dispatch
+                auto elapsed = std::chrono::steady_clock::now() - start_time;
+                if (elapsed < target_frame_duration) {
+                    std::this_thread::sleep_for(target_frame_duration - elapsed);
                 }
             }
 
-            // rate limiter to maintain steady 60 FPS telemetry dispatch
-            auto elapsed = std::chrono::steady_clock::now() - start_time;
-            if (elapsed < target_frame_duration) {
-                std::this_thread::sleep_for(target_frame_duration - elapsed);
+            writer->WritesDone();
+            grpc::Status status = writer->Finish();
+            if (!status.ok() && running) {
+                std::cerr << "[TelemetryBroadcaster] Stream ended (" << status.error_message() << "), retrying in 1s...\n";
+                std::this_thread::sleep_for(std::chrono::seconds(1));
             }
-        }
-
-        writer->WritesDone();
-        grpc::Status status = writer->Finish();
-        if (!status.ok()) {
-            std::cerr << "[TelemetryBroadcaster] Stream ended with error: " << status.error_message() << "\n";
         }
     }
 };

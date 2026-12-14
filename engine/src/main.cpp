@@ -1,6 +1,8 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <cstdlib>
 #include <thread>
 #include <chrono>
 #include <atomic>
@@ -12,8 +14,15 @@
 #include "simulation.grpc.pb.h"
 #include "telemetry_broadcaster.hpp"
 
+std::string getEnv(const char* key, std::string_view fallback) {
+    if (const char* val = std::getenv(key); val != nullptr && val[0] != '\0') {
+        return std::string(val);
+    }
+    return std::string(fallback);
+}
+
 void RunServer() {
-    std::string server_address("0.0.0.0:50052");
+    std::string server_address = getEnv("ENGINE_PORT", "0.0.0.0:50052");
 
     // create a central manager for all active simulation sessions
     auto simulation_manager = std::make_shared<SimulationManager>();
@@ -36,7 +45,9 @@ void RunServer() {
     std::cout << "[C++ Engine] Server listening on " << server_address << "\n";
     
     // instantiate telemetry broadcaster pointing to the Go backend
-    TelemetryBroadcaster broadcaster("localhost:50051");
+    std::string go_hub_addr = getEnv("GO_HUB_ADDR", "localhost:50051");
+    std::cout << "[C++ Engine] Connecting telemetry stream to Go Hub at " << go_hub_addr << "\n";
+    TelemetryBroadcaster broadcaster(go_hub_addr);
 
     std::atomic<bool> engine_running(true);
 

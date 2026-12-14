@@ -7,9 +7,11 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	db "github.com/yernur/astrophysics_simulation/server/db"
 	"github.com/yernur/astrophysics_simulation/server/internal/auth"
 	"github.com/yernur/astrophysics_simulation/server/internal/cache"
 	dbqueries "github.com/yernur/astrophysics_simulation/server/internal/db"
@@ -77,12 +79,19 @@ func (s *simulationServer) StreamTelemetry(stream pb.SimulationService_StreamTel
 	}
 }
 
+func getEnv(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
+}
+
 func main() {
 	fmt.Println("Initializing Go Command Server...")
 
 	// Database connection setup
 	ctx := context.Background()
-	dbConnString := "postgres://postgres:some_strong_password@localhost:5432/astrophysics_db?sslmode=disable"
+	dbConnString := getEnv("DB_URL", "postgres://postgres:some_strong_password@localhost:5432/astrophysics_db?sslmode=disable")
 
 	dbPool, err := pgxpool.New(ctx, dbConnString)
 	if err != nil {
@@ -95,6 +104,11 @@ func main() {
 	}
 	fmt.Println("📦 Successfully connected to PostgreSQL database pool!")
 
+	if err := db.RunMigrations(ctx, dbPool); err != nil {
+		log.Fatalf("❌ Failed to apply database migrations: %v", err)
+	}
+	fmt.Println("🗄️ Database schema verified and up to date!")
+
 	// initialize sqlc queries wrapper
 	dbQueries := dbqueries.New(dbPool)
 	_ = dbQueries
@@ -105,7 +119,7 @@ func main() {
 
 	engineConn, err := grpc.DialContext(
 		context.Background(),
-		"localhost:50052",
+		getEnv("ENGINE_ADDR", "localhost:50052"),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 	)
 	if err != nil {
@@ -120,7 +134,7 @@ func main() {
 	wsHub := websocket.NewHub(sceneClient, controlClient)
 	go wsHub.Run()
 
-	fs := http.FileServer(http.Dir("../../../web"))
+	fs := http.FileServer(http.Dir(getEnv("WEB_DIR", "../../../web")))
 	http.Handle("/", fs)
 
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +145,7 @@ func main() {
 	http.HandleFunc("/api/register", authHandler.HandleRegister)
 	http.HandleFunc("/api/login", authHandler.HandleLogin)
 
-	webPort := ":8080"
+	webPort := getEnv("HTTP_PORT", ":8080")
 	go func() {
 		fmt.Printf("🌐 WebSocket Server listening for browser connections on port %s/ws...\n", webPort)
 		if err := http.ListenAndServe(webPort, nil); err != nil {
@@ -140,7 +154,7 @@ func main() {
 	}()
 
 	// Local port where C++ engine will connect
-	grpcPort := ":50051"
+	grpcPort := getEnv("GRPC_PORT", ":50051")
 	listener, err := net.Listen("tcp", grpcPort)
 	if err != nil {
 		log.Fatalf("❌ Failed to bind to network port %s: %v", grpcPort, err)

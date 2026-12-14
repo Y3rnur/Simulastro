@@ -1,7 +1,7 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- Users table (Authentication root)
-CREATE TABLE USERS (
+CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     email TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
@@ -12,7 +12,7 @@ CREATE TABLE USERS (
 );
 
 -- Auth Sessions Table (for session tracking)
-CREATE TABLE auth_sessions (
+CREATE TABLE IF NOT EXISTS auth_sessions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     refresh_token_hash TEXT,
@@ -22,7 +22,7 @@ CREATE TABLE auth_sessions (
 );
 
 -- Scenes Table (scene objects owned by a user)
-CREATE TABLE scenes (
+CREATE TABLE IF NOT EXISTS scenes (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
@@ -36,7 +36,7 @@ CREATE TABLE scenes (
 );
 
 -- Scene Bodies Table (physical entities belonging to a saved scene)
-CREATE TABLE scene_bodies (
+CREATE TABLE IF NOT EXISTS scene_bodies (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     scene_id UUID NOT NULL REFERENCES scenes(id) ON DELETE CASCADE,
     body_index INT NOT NULL,
@@ -50,6 +50,6 @@ CREATE TABLE scene_bodies (
     alive BOOLEAN NOT NULL DEFAULT true
 );
 
-CREATE INDEX idx_scenes_user_id ON scenes(user_id);
-CREATE INDEX idx_scene_bodies_scene_id ON scene_bodies(scene_id);
-CREATE INDEX idx_auth_sessions_user_id ON auth_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_scenes_user_id ON scenes(user_id);
+CREATE INDEX IF NOT EXISTS idx_scene_bodies_scene_id ON scene_bodies(scene_id);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id ON auth_sessions(user_id);
