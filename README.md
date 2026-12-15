@@ -4,7 +4,8 @@ A high-performance, real-time N-body physics simulation and interactive space sa
 
 ---
 
-## 🎬 Cinematic Preview
+## 🚀 Live Demo: simulastro.onrender.com
+(Hosted on Render's free tier - if the server is asleep, please allow 20-30 seconds for the initial cold start, and view on a desktop browser for full interactive controls.)
 
 ### ⚡ Cosmic Creation & Real-Time Simulation
 > Spawn celestial bodies with custom mass sliders and dynamically preview velocity vectors via interactive drag-and-drop mechanics.
