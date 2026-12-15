@@ -151,6 +151,7 @@ func main() {
 	authHandler := auth.NewAuthHandler(dbQueries)
 	http.HandleFunc("/api/register", authHandler.HandleRegister)
 	http.HandleFunc("/api/login", authHandler.HandleLogin)
+	http.HandleFunc("/api/logout", authHandler.HandleLogout)
 
 	webPort := getEnv("HTTP_PORT", ":8080")
 	go func() {

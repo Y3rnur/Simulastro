@@ -1,7 +1,184 @@
 // website configurations
 const wsProto = (location.protocol === 'https:') ? 'wss://' : 'ws://';
 const wsUrl = wsProto + location.host + '/ws';
-const socket = new WebSocket(wsUrl);
+let socket = null;
+
+let previousLiveBodiesMap = new Map();
+
+function connectWebSocket() {
+    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+        socket.close();
+    }
+
+    socket = new WebSocket(wsUrl);
+
+    socket.onopen = () => {
+        statusEl.textContent = 'Connected';
+        statusEl.className = 'connected';
+        console.log('🛰️ Live WebSocket Telemetry link established with Go Hub.');
+    };
+
+    socket.onclose = () => {
+        statusEl.textContent = 'Disconnected';
+        statusEl.className = 'disconnected';
+        console.log('❌ Telemetry connection dropped.');
+    };
+
+    // Data intake
+    socket.onmessage = (event) => {
+        const packet = JSON.parse(event.data);
+
+        if (packet.type === 'LIVE') {
+            const payloadBodies = packet.payload.bodies || [];
+            const isGalaxy = (packet.frame_type === 'GALAXY_STATE');
+            isLightweightMode = isGalaxy;
+
+            if (isGalaxy !== wasGalaxyModeLastFrame) {
+                updateGalaxySpeedConstraints(isGalaxy);
+
+                // if transitioning OUT of Galaxy Mode, wipe stale rendered frame state
+                if (wasGalaxyModeLastFrame && !isGalaxy) {
+                    currentLiveFrame = null;
+                    previousLiveBodiesMap.clear();
+                    if (typeof deathFades !== 'undefined') deathFades.clear();
+                    if (typeof clearTrails === 'function') clearTrails();
+                } else if (!wasGalaxyModeLastFrame && isGalaxy) {
+                    // Packet transition to Galaxy Mode
+                    placementBodies = [];
+                    placementPos = null;
+                    placementHoverPos = null;
+                    placementMode = false;
+                    if (placementToggle) placementToggle.checked = false;
+                    if (typeof placementControls !== 'undefined' && placementControls) {
+                        placementControls.style.display = 'none';
+                    }
+                }
+
+                wasGalaxyModeLastFrame = isGalaxy;
+            }
+
+            if (isGalaxy && !window._galaxyModeInitialized) {
+                console.log("🌌 Galaxy Mode state initialized! Resetting camera...");
+                autoZoomDone = false;
+                window._galaxyModeInitialized = true;
+            } else if (!isGalaxy) {
+                window._galaxyModeInitialized = false;
+            }
+
+            for (const raw of payloadBodies) {
+                const body = normalizeBody(raw);
+                const prev = previousLiveBodiesMap.get(body.id);
+
+                if (prev && prev.alive && !body.alive) {
+                    // trigger particle explosion when previously alive body become dead
+                    triggerExplosionFromBody(body);
+
+                    deathFades.set(body.id, {
+                        alpha: 1.0,
+                        remainingMs: typeof EXPLOSION_FADE_DURATION_MS !== 'undefined' ? EXPLOSION_FADE_DURATION_MS : 1500
+                    });
+                }
+            }
+
+            previousLiveBodiesMap.clear();
+            for (const raw of payloadBodies) {
+                const body = normalizeBody(raw);
+                previousLiveBodiesMap.set(body.id, body);
+            }
+
+            currentLiveFrame = packet.payload;
+            currentHistoryFrame = null;
+            updateTrails(packet.payload);
+
+            if (!autoZoomDone && packet.payload.bodies && packet.payload.bodies.length) {
+                autoFitZoomForBodies(packet.payload.bodies);
+            }
+            return;
+        }
+
+        if (packet.type === 'HISTORY') {
+            historicalTimelineCache = packet.frames || [];
+
+            placementMode = false;
+            if (placementToggle) placementToggle.checked = false;
+            if (placementControls) placementControls.style.display = 'none';
+            canvas.style.cursor = 'grab';
+
+            if (historicalTimelineCache.length > 0) {
+                timeSlider.min = 0;
+                timeSlider.max = historicalTimelineCache.length - 1;
+
+                const lastIndex = historicalTimelineCache.length - 1;
+                timeSlider.value = lastIndex;
+                timeSlider.disabled = false;
+                timeSlider.style.cursor = "pointer";
+
+                currentHistoryIndex = lastIndex;
+                currentHistoryFrame = historicalTimelineCache[lastIndex];
+                currentLiveFrame = null;
+
+                updateSliderLabel(lastIndex, historicalTimelineCache.length);
+
+                if (currentHistoryFrame) {
+                    frameEl.textContent = currentHistoryFrame.frameNumber || 0;
+                    timeEl.textContent = (currentHistoryFrame.timestamp || 0).toFixed(3);
+                    bodiesEl.textContent = currentHistoryFrame.bodies ? currentHistoryFrame.bodies.length : 0;
+                }
+            }
+            
+            previousLiveBodiesMap.clear();
+            return;
+        }
+
+        if (packet.type === 'SCENE_LIST') {
+            console.log("Received scenes list:", packet.scenes);
+            renderSceneList(packet.scenes);
+        }
+
+        if (packet.type === 'LOADED_SCENE') {
+            console.log("Loaded scene bodies into placement array:", packet.scene);
+            placementMode = true;
+            currentHistoryFrame = null;
+            currentLiveFrame = null;
+            historicalTimelineCache = [];
+            
+            // Map backend bodies directly into frontend placement array
+            placementBodies = packet.scene.bodies.map((b, index) => ({
+                id: b.id || (1000 + index),
+                mass: b.mass,
+                radius: b.radius,
+                x: b.x,
+                y: b.y,
+                vx: b.vx || 0,
+                vy: b.vy || 0,
+                alive: true
+            }));
+
+            updateNextBodyId(placementBodies);
+
+            if (typeof timeSlider !== 'undefined' && timeSlider) {
+                timeSlider.value = 0;
+                timeSlider.disabled = true;
+            }
+
+            if (placementToggle) placementToggle.checked = true;
+            if (placementControls) placementControls.style.display = 'block';
+
+            if (loadSceneModal) {
+                loadSceneModal.style.display = 'none';
+            }
+        }
+
+        if (packet.type === "SESSION_ESTABLISHED") {
+            currentSessionId = packet.session_id;
+            console.log("Assigned Session ID: ", currentSessionId);
+            return;
+        }
+    };
+}
+
+// connect when the page loads
+connectWebSocket();
 
 // Canvas configurations
 const canvas = document.getElementById('simCanvas');
@@ -222,6 +399,7 @@ loginBtn.addEventListener('click', async () => {
             currentUser = data; // { display_name, email, message }
             localStorage.setItem('astrophysics_user', JSON.stringify(currentUser));
             updateAuthUI();
+            connectWebSocket();
         } else {
             alert(data.message || 'Login failed');
         }
@@ -232,10 +410,16 @@ loginBtn.addEventListener('click', async () => {
 });
 
 // Logout handler
-logoutBtn.addEventListener('click', () => {
+logoutBtn.addEventListener('click', async () => {
+    try {
+        await fetch('api/logout', { method: 'POST' });
+    } catch (err) {
+        console.error('Logout error:', err);
+    }
     currentUser = null;
     localStorage.removeItem('astrophysics_user');
     updateAuthUI();
+    connectWebSocket();
 });
 
 // Registration submit handler
@@ -275,18 +459,6 @@ submitRegisterBtn.addEventListener('click', async () => {
         regErrorMsg.style.display = 'block';
     }
 });
-
-socket.onopen = () => {
-    statusEl.textContent = 'Connected';
-    statusEl.className = 'connected';
-    console.log('🛰️ Live WebSocket Telemetry link established with Go Hub.');
-};
-
-socket.onclose = () => {
-    statusEl.textContent = 'Disconnected';
-    statusEl.className = 'disconnected';
-    console.log('❌ Telemetry connection dropped.');
-}
 
 function normalizeBody(b) {
     return {
@@ -757,160 +929,6 @@ function drawExplosions(ctx) {
     }
     ctx.restore();
 }
-
-let previousLiveBodiesMap = new Map();
-
-// Data intake
-socket.onmessage = (event) => {
-    const packet = JSON.parse(event.data);
-
-    if (packet.type === 'LIVE') {
-        const payloadBodies = packet.payload.bodies || [];
-        const isGalaxy = (packet.frame_type === 'GALAXY_STATE');
-        isLightweightMode = isGalaxy;
-
-        if (isGalaxy !== wasGalaxyModeLastFrame) {
-            updateGalaxySpeedConstraints(isGalaxy);
-
-            // if transitioning OUT of Galaxy Mode, wipe stale rendered frame state
-            if (wasGalaxyModeLastFrame && !isGalaxy) {
-                currentLiveFrame = null;
-                previousLiveBodiesMap.clear();
-                if (typeof deathFades !== 'undefined') deathFades.clear();
-                if (typeof clearTrails === 'function') clearTrails();
-            } else if (!wasGalaxyModeLastFrame && isGalaxy) {
-                // Packet transition to Galaxy Mode
-                placementBodies = [];
-                placementPos = null;
-                placementHoverPos = null;
-                placementMode = false;
-                if (placementToggle) placementToggle.checked = false;
-                if (typeof placementControls !== 'undefined' && placementControls) {
-                    placementControls.style.display = 'none';
-                }
-            }
-
-            wasGalaxyModeLastFrame = isGalaxy;
-        }
-
-        if (isGalaxy && !window._galaxyModeInitialized) {
-            console.log("🌌 Galaxy Mode state initialized! Resetting camera...");
-            autoZoomDone = false;
-            window._galaxyModeInitialized = true;
-        } else if (!isGalaxy) {
-            window._galaxyModeInitialized = false;
-        }
-
-        for (const raw of payloadBodies) {
-            const body = normalizeBody(raw);
-            const prev = previousLiveBodiesMap.get(body.id);
-
-            if (prev && prev.alive && !body.alive) {
-                // trigger particle explosion when previously alive body become dead
-                triggerExplosionFromBody(body);
-
-                deathFades.set(body.id, {
-                    alpha: 1.0,
-                    remainingMs: typeof EXPLOSION_FADE_DURATION_MS !== 'undefined' ? EXPLOSION_FADE_DURATION_MS : 1500
-                });
-            }
-        }
-
-        previousLiveBodiesMap.clear();
-        for (const raw of payloadBodies) {
-            const body = normalizeBody(raw);
-            previousLiveBodiesMap.set(body.id, body);
-        }
-
-        currentLiveFrame = packet.payload;
-        currentHistoryFrame = null;
-        updateTrails(packet.payload);
-
-        if (!autoZoomDone && packet.payload.bodies && packet.payload.bodies.length) {
-            autoFitZoomForBodies(packet.payload.bodies);
-        }
-        return;
-    }
-
-    if (packet.type === 'HISTORY') {
-        historicalTimelineCache = packet.frames || [];
-
-        placementMode = false;
-        if (placementToggle) placementToggle.checked = false;
-        if (placementControls) placementControls.style.display = 'none';
-        canvas.style.cursor = 'grab';
-
-        if (historicalTimelineCache.length > 0) {
-            timeSlider.min = 0;
-            timeSlider.max = historicalTimelineCache.length - 1;
-
-            const lastIndex = historicalTimelineCache.length - 1;
-            timeSlider.value = lastIndex;
-            timeSlider.disabled = false;
-            timeSlider.style.cursor = "pointer";
-
-            currentHistoryIndex = lastIndex;
-            currentHistoryFrame = historicalTimelineCache[lastIndex];
-            currentLiveFrame = null;
-
-            updateSliderLabel(lastIndex, historicalTimelineCache.length);
-
-            if (currentHistoryFrame) {
-                frameEl.textContent = currentHistoryFrame.frameNumber || 0;
-                timeEl.textContent = (currentHistoryFrame.timestamp || 0).toFixed(3);
-                bodiesEl.textContent = currentHistoryFrame.bodies ? currentHistoryFrame.bodies.length : 0;
-            }
-        }
-        
-        previousLiveBodiesMap.clear();
-        return;
-    }
-
-    if (packet.type === 'SCENE_LIST') {
-        console.log("Received scenes list:", packet.scenes);
-        renderSceneList(packet.scenes);
-    }
-
-    if (packet.type === 'LOADED_SCENE') {
-        console.log("Loaded scene bodies into placement array:", packet.scene);
-        placementMode = true;
-        currentHistoryFrame = null;
-        currentLiveFrame = null;
-        historicalTimelineCache = [];
-        
-        // Map backend bodies directly into frontend placement array
-        placementBodies = packet.scene.bodies.map((b, index) => ({
-            id: b.id || (1000 + index),
-            mass: b.mass,
-            radius: b.radius,
-            x: b.x,
-            y: b.y,
-            vx: b.vx || 0,
-            vy: b.vy || 0,
-            alive: true
-        }));
-
-        updateNextBodyId(placementBodies);
-
-        if (typeof timeSlider !== 'undefined' && timeSlider) {
-            timeSlider.value = 0;
-            timeSlider.disabled = true;
-        }
-
-        if (placementToggle) placementToggle.checked = true;
-        if (placementControls) placementControls.style.display = 'block';
-
-        if (loadSceneModal) {
-            loadSceneModal.style.display = 'none';
-        }
-    }
-
-    if (packet.type === "SESSION_ESTABLISHED") {
-        currentSessionId = packet.session_id;
-        console.log("Assigned Session ID: ", currentSessionId);
-        return;
-    }
-};
 
 // Timeline range slider movements
 timeSlider.oninput = (e) => {
