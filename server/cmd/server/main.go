@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/yernur/astrophysics_simulation/server/db"
 	"github.com/yernur/astrophysics_simulation/server/internal/auth"
@@ -152,6 +155,41 @@ func main() {
 	http.HandleFunc("/api/register", authHandler.HandleRegister)
 	http.HandleFunc("/api/login", authHandler.HandleLogin)
 	http.HandleFunc("/api/logout", authHandler.HandleLogout)
+
+	http.HandleFunc("/api/scenes/shared/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		token := strings.TrimPrefix(r.URL.Path, "/api/scenes/shared/")
+		if token == "" {
+			http.Error(w, "Missing share token", http.StatusBadRequest)
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+
+		scene, err := dbQueries.GetPublicSceneByToken(ctx, pgtype.Text{String: token, Valid: true})
+		if err != nil {
+			http.Error(w, "Shared scene not found", http.StatusNotFound)
+			return
+		}
+
+		bodies, err := dbQueries.GetSceneBodiesBySceneId(ctx, scene.ID)
+		if err != nil {
+			http.Error(w, "Failed to load shared scene bodies", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"id":           scene.ID.String(),
+			"name":         scene.Name,
+			"descriptions": scene.Descriptions.String,
+			"bodies":       bodies,
+		})
+	})
 
 	webPort := getEnv("HTTP_PORT", ":8080")
 	go func() {

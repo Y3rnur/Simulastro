@@ -292,6 +292,7 @@ public:
         } else {
             m_bodies.clear();           // clear galaxy items if toggled off
             m_scene_loaded = false;
+            m_is_running = false;
             std::cout << "[DEBUG C++] Galaxy mode disabled, bodies cleared." << std::endl;
         }
     }

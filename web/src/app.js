@@ -132,7 +132,10 @@ function connectWebSocket() {
 
         if (packet.type === 'SCENE_LIST') {
             console.log("Received scenes list:", packet.scenes);
-            renderSceneList(packet.scenes);
+            if (activeLoadTab === 'vault') {
+                renderSceneList(packet.scenes);
+            }
+            return;
         }
 
         if (packet.type === 'LOADED_SCENE') {
@@ -174,8 +177,80 @@ function connectWebSocket() {
             console.log("Assigned Session ID: ", currentSessionId);
             return;
         }
+
+        if (packet.type === 'SCENE_SAVED') {
+            alert('✅ Scene saved to My Vault!');
+            if (activeLoadTab === 'vault') {
+                requestSceneList();
+            }
+            return;
+        }
+
+        if (packet.type === 'ERROR') {
+            alert(`⚠️ ${packet.error || 'An error occurred.'}`);
+            return;
+        }
+
+        if (packet.type === 'PRESET_LIST') {
+            console.log('Received presets list:', packet.presets);
+            if (activeLoadTab === 'presets') {
+                renderPresetList(packet.presets);
+            }
+            return;
+        }
+
+        if (packet.type === 'SCENE_SHARED') {
+            const shareUrl = `${window.location.origin}/?scene=${encodeURIComponent(packet.share_token)}`;
+            copyShareUrl(shareUrl);
+            if (activeLoadTab === 'vault') {
+                requestSceneList();
+            }
+            return;
+        }
     };
 }
+
+async function checkSharedSceneFromURL() {
+    const token = new URLSearchParams(window.location.search).get('scene');
+    if (!token) return;
+
+    try {
+        const res = await fetch(`/api/scenes/shared/${encodeURIComponent(token)}`);
+        if (!res.ok) {
+            console.warn('Shared scene not found or private:', res.status);
+            return;
+        }
+        const data = await res.json();
+
+        placementMode = true;
+        currentHistoryFrame = null;
+        currentLiveFrame = null;
+        historicalTimelineCache = [];
+
+        placementBodies = (data.bodies || []).map((b, i) => ({
+            id: b.BodyID ?? b.id ?? (1000 + i),
+            mass: b.Mass ?? b.mass,
+            radius: b.Radius ?? b.radius,
+            x: b.X ?? b.x,
+            y: b.Y ?? b.y,
+            vx: b.Vx ?? b.vx ?? 0,
+            vy: b.Vy ?? b.vy ?? 0,
+            alive: true
+        }));
+
+        updateNextBodyId(placementBodies);
+        autoZoomDone = false;
+
+        if (placementToggle) placementToggle.checked = true;
+        if (placementControls) placementControls.style.display = 'block';
+
+        console.log(`🌌 Loaded shared scene (${placementBodies.length} bodies) from URL token.`);
+    } catch (err) {
+        console.error('Failed to load shared scene:', err);
+    }
+}
+
+checkSharedSceneFromURL();
 
 // connect when the page loads
 connectWebSocket();
@@ -355,6 +430,54 @@ let isLightweightMode = false;
 // QuadTree toggle binding
 const quadtreeToggle = document.getElementById('quadtreeToggle');
 let isQuadTreeActive = false;
+
+const tabPresetsBtn = document.getElementById('tabPresetsBtn');
+const tabVaultBtn = document.getElementById('tabVaultBtn');
+let activeLoadTab = 'presets'; // 'presets' | 'vault'
+
+function setLoadModalTab(tab) {
+    activeLoadTab = tab;
+    selectedSceneId = null;
+    if (confirmLoadSceneBtn) confirmLoadSceneBtn.disabled = true;
+
+    if (tab === 'presets') {
+        tabPresetsBtn.classList.add('btn-primary');
+        tabPresetsBtn.style.background = '';
+        tabPresetsBtn.style.color = '';
+
+        tabVaultBtn.classList.remove('btn-primary');
+        tabVaultBtn.style.background = '#1e293b';
+        tabVaultBtn.style.color = '#94a3b8';
+
+        modalSceneListContainer.innerHTML = '<div style="color: #64748b; font-size: 0.8rem; text-align: center; padding: 12px;">Loading presets...</div>';
+
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: 'LIST_PRESETS' }));
+        }
+    } else {
+        tabVaultBtn.classList.add('btn-primary');
+        tabVaultBtn.style.background = '';
+        tabVaultBtn.style.color = '';
+
+        tabPresetsBtn.classList.remove('btn-primary');
+        tabPresetsBtn.style.background = '#1e293b';
+        tabPresetsBtn.style.color = '#94a3b8';
+
+        // If user is not logged in, show guest message immediately
+        if (!currentUser) {
+            modalSceneListContainer.innerHTML = '<div style="color: #64748b; font-size: 0.8rem; text-align: center; padding: 12px;">Log in to view your saved scenes.</div>';
+            return;
+        }
+
+        modalSceneListContainer.innerHTML = '<div style="color: #64748b; font-size: 0.8rem; text-align: center; padding: 12px;">Loading your scenes...</div>';
+        requestSceneList();
+    }
+}
+
+if (tabPresetsBtn) tabPresetsBtn.onclick = () => setLoadModalTab('presets');
+if (tabVaultBtn) tabVaultBtn.onclick = () => setLoadModalTab('vault');
+
+
 
 function updateAuthUI() {
     if (currentUser) {
@@ -1471,7 +1594,7 @@ if (cancelSaveBtn) {
 if (openLoadModalBtn) {
     openLoadModalBtn.onclick = () => {
         loadSceneModal.style.display = 'flex';
-        requestSceneList();
+        setLoadModalTab(activeLoadTab);
     };
 }
 
@@ -1485,21 +1608,33 @@ if (closeLoadModalBtn) {
 // Refresh list button inside modal
 if (refreshScenesModalBtn) {
     refreshScenesModalBtn.onclick = () => {
-        requestSceneList();
+        setLoadModalTab(activeLoadTab);
     };
 }
 
 // Confirm Load Action
 if (confirmLoadSceneBtn) {
     confirmLoadSceneBtn.onclick = () => {
-        if (selectedSceneId) {
+        if (!selectedSceneId) {
+            alert('Please select a scene or preset first!');
+            return;
+        }
+
+        if (activeLoadTab === 'presets') {
+            socket.send(JSON.stringify({
+                type: 'LOAD_PRESET',
+                preset_id: selectedSceneId
+            }));
+            console.log(`📤 Requested preset ID: ${selectedSceneId}`);
+        } else {
             socket.send(JSON.stringify({ 
                 type: 'LOAD_SCENE', 
                 scene_id: selectedSceneId 
             }));
             console.log(`📤 Requested load for scene ID: ${selectedSceneId}`);
-            loadSceneModal.style.display = 'none';
         }
+
+        loadSceneModal.style.display = 'none';
     };
 }
 
@@ -1570,6 +1705,26 @@ function renderSceneList(scenes) {
             editSceneModal.style.display = 'flex';
         };
 
+        // Share Button payload sender
+        const shareBtn = document.createElement('button');
+        shareBtn.textContent = '🔗';
+        shareBtn.title = scene.share_token ? 'Copy Share Link' : 'Share Scene';
+        shareBtn.style.cssText = 'background: rgba(56, 189, 248, 0.1); border: 1px solid #0369a1; color: #38bdf8; border-radius: 4px; padding: 2px 6px; cursor: pointer; font-size: 0.75rem; margin-left: 8px;';
+
+        shareBtn.onclick = (e) => {
+            e.stopPropagation();
+            if (scene.share_token) {
+                const shareUrl = `${window.location.origin}/?scene=${encodeURIComponent(scene.share_token)}`;
+                copyShareUrl(shareUrl);
+            } else {
+                socket.send(JSON.stringify({
+                    type: 'SHARE_SCENE',
+                    scene_id: scene.id
+                }));
+                console.log(`📤 Requested share token for scene ID: ${scene.id}`);
+            }
+        };
+
         // Delete Button payload sender
         const deleteBtn = document.createElement('button');
         deleteBtn.textContent = '🗑️';
@@ -1588,12 +1743,57 @@ function renderSceneList(scenes) {
         };
 
         actionsDiv.appendChild(editBtn);
+        actionsDiv.appendChild(shareBtn);
         actionsDiv.appendChild(deleteBtn);
 
         row.appendChild(textWrapper);
         row.appendChild(actionsDiv);
         modalSceneListContainer.appendChild(row);
     });
+}
+
+function renderPresetList(presets) {
+    const container = document.getElementById('modalSceneListContainer');
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (!presets || presets.length === 0) {
+        container.innerHTML = '<p style="color: #94a3b8; font-size: 0.85rem; text-align: center;">No presets available.</p>';
+        return;
+    }
+
+    presets.forEach((preset) => {
+        const card = document.createElement('div');
+        card.style.cssText = 'padding: 10px; margin-bottom: 8px; border: 1px solid #334155; border-radius: 6px; background: #0f172a; cursor: pointer; transition: border-color 0.15s;';
+        card.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <strong style="color: #f8fafc; font-size: 0.9rem;">${preset.name}</strong>
+                <span style="font-size: 0.7rem; color: #38bdf8; background: rgba(56, 189, 248, 0.1); padding: 2px 6px; border-radius: 4px;">
+                    ${preset.body_count ?? ''} bodies
+                </span>
+            </div>
+            <p style="margin: 4px 0 0; font-size: 0.78rem; color: #94a3b8;">${preset.description || ''}</p>
+        `;
+
+        card.onclick = () => {
+            selectedSceneId = preset.id;
+            Array.from(container.children).forEach((el) => (el.style.borderColor = '#334155'));
+            card.style.borderColor = '#38bdf8';
+            if (confirmLoadSceneBtn) confirmLoadSceneBtn.removeAttribute('disabled');
+        };
+
+        container.appendChild(card);
+    });
+}
+
+async function copyShareUrl(url) {
+    try {
+        await navigator.clipboard.writeText(url);
+        alert(`🔗 Share link copied to clipboard!\n\n${url}`);
+    } catch {
+        // fallback if browser blocks clipboard permission
+        prompt('Copy your shareable simulation link:', url);
+    }
 }
 
 confirmEditSceneBtn.onclick = () => {

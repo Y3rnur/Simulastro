@@ -1,10 +1,12 @@
 package websocket
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"log"
+	"time"
 
 	pb "github.com/yernur/astrophysics_simulation/server/proto"
 
@@ -53,6 +55,20 @@ func (h *Hub) Run() {
 				delete(h.clients, client)
 				close(client.Send)
 				log.Printf("❌ Browser client disconnected. Remaining active tabs: %d", len(h.clients))
+
+				if client.SessionID != "" && h.ControlClient != nil {
+					go func(sid string) {
+						ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+						defer cancel()
+						_, err := h.ControlClient.Control(ctx, &pb.ControlRequest{
+							SessionId: sid,
+							Command:   pb.ControlRequest_DESTROY_SESSION,
+						})
+						if err != nil {
+							log.Printf("⚠️ Failed to destroy C++ session %s: %v", sid, err)
+						}
+					}(client.SessionID)
+				}
 			}
 
 		case frame := <-h.Broadcast:

@@ -3,6 +3,8 @@ package websocket
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -16,6 +18,7 @@ import (
 	"github.com/yernur/astrophysics_simulation/server/internal/auth"
 	"github.com/yernur/astrophysics_simulation/server/internal/cache"
 	db "github.com/yernur/astrophysics_simulation/server/internal/db"
+	"github.com/yernur/astrophysics_simulation/server/internal/presets"
 	pb "github.com/yernur/astrophysics_simulation/server/proto"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -55,6 +58,8 @@ type WSMessage struct {
 	SceneID      string      `json:"scene_id,omitempty"`
 	Name         string      `json:"name,omitempty"`
 	Descriptions string      `json:"descriptions,omitempty"`
+	ShareToken   string      `json:"share_token,omitempty"`
+	PresetID     string      `json:"preset_id,omitempty"`
 }
 
 type SceneDraft struct {
@@ -77,6 +82,7 @@ type SceneSummaryResponse struct {
 	Name         string    `json:"name"`
 	Descriptions string    `json:"descriptions"`
 	CreatedAt    time.Time `json:"created_at"`
+	ShareToken   string    `json:"share_token,omitempty"`
 }
 
 func (c *Client) SendError(msg string) {
@@ -243,6 +249,11 @@ func handleSceneUpload(c *Client, scene *SceneDraft) {
 }
 
 func handleSaveScene(c *Client, scene *SceneDraft, userID pgtype.UUID, dbQueries *db.Queries) {
+	if !c.UserID.Valid {
+		c.SendError("Unauthorized: must be logged in to save a scene")
+		return
+	}
+
 	if scene == nil || len(scene.Bodies) == 0 {
 		c.SendError("Empty scene received for saving")
 		return
@@ -298,7 +309,13 @@ func handleSaveScene(c *Client, scene *SceneDraft, userID pgtype.UUID, dbQueries
 		}
 	}
 
-	log.Printf("💾 Scene successfully saved to PostgreSQL! Scene ID: %s", sceneID.Bytes)
+	payload, _ := json.Marshal(map[string]interface{}{
+		"type":     "SCENE_SAVED",
+		"scene_id": sceneID.String(),
+	})
+	c.Send <- payload
+
+	log.Printf("💾 Scene successfully saved to PostgreSQL! Scene ID: %s", sceneID.String())
 }
 
 func handleListScenes(c *Client) {
@@ -496,6 +513,79 @@ func handleSpeed(c *Client, multiplier float64) {
 	GlobalSpeedManager.SetSpeed(c.SessionID, multiplier)
 }
 
+func generateShareToken() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func handleListPresets(c *Client) {
+	payload, _ := json.Marshal(map[string]interface{}{
+		"type":    "PRESET_LIST",
+		"presets": presets.ListSummaries(),
+	})
+	c.Send <- payload
+}
+
+func handleLoadPreset(c *Client, presetID string) {
+	c.simCache.Reset()
+	p, ok := presets.GetByID(presetID)
+	if !ok {
+		c.SendError("Preset not found: " + presetID)
+		return
+	}
+	payload, _ := json.Marshal(map[string]interface{}{
+		"type": "LOADED_SCENE",
+		"scene": map[string]interface{}{
+			"id":     p.ID,
+			"name":   p.Name,
+			"bodies": p.Bodies,
+		},
+	})
+	c.Send <- payload
+}
+
+func handleShareScene(c *Client, sceneIDStr string) {
+	if !c.UserID.Valid {
+		c.SendError("Unauthorized: must be logged in to share a scene")
+		return
+	}
+
+	var sceneID pgtype.UUID
+	if err := sceneID.Scan(sceneIDStr); err != nil {
+		c.SendError("Invalid scene ID format")
+		return
+	}
+
+	token, err := generateShareToken()
+	if err != nil {
+		c.SendError("Failed to generate share token")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	finalToken, err := c.DbQueries.EnableSceneSharing(ctx, db.EnableSceneSharingParams{
+		ShareToken: pgtype.Text{String: token, Valid: true},
+		ID:         sceneID,
+		UserID:     c.UserID,
+	})
+	if err != nil {
+		c.SendError("Failed to enable sharing (scene not found or unauthorized)")
+		return
+	}
+
+	payload, _ := json.Marshal(map[string]interface{}{
+		"type":        "SCENE_SHARED",
+		"scene_id":    sceneIDStr,
+		"share_token": finalToken.String,
+	})
+	c.Send <- payload
+}
+
 // ReadPump loops constantly to catch incoming command strings from the HTML5 control buttons
 func (c *Client) ReadPump() {
 	defer func() {
@@ -550,6 +640,12 @@ func (c *Client) ReadPump() {
 			handleFetchHistory(c)
 		case "SET_SPEED":
 			handleSpeed(c, msg.Multiplier)
+		case "LIST_PRESETS":
+			handleListPresets(c)
+		case "LOAD_PRESET":
+			handleLoadPreset(c, msg.PresetID)
+		case "SHARE_SCENE":
+			handleShareScene(c, msg.SceneID)
 		default:
 			log.Printf("⚠️ Unknown message type: %s", msg.Type)
 			c.SendError("Unknown command type")
@@ -575,11 +671,15 @@ func (c *Client) WritePump() {
 			}
 
 			if c.isPaused {
-				// allow HISTORY, LOADED_SCENE, SCENE_LIST, and initial galaxy/scene updates while paused
+				// allow HISTORY, LOADED_SCENE, SCENE_LIST, and initial galaxy/scene updates/errors/presets while paused
 				if !bytes.Contains(message, []byte("\"HISTORY\"")) &&
 					!bytes.Contains(message, []byte("\"LOADED_SCENE\"")) &&
 					!bytes.Contains(message, []byte("\"SCENE_LIST\"")) &&
-					!bytes.Contains(message, []byte("\"GALAXY_STATE\"")) {
+					!bytes.Contains(message, []byte("\"GALAXY_STATE\"")) &&
+					!bytes.Contains(message, []byte("\"PRESET_LIST\"")) &&
+					!bytes.Contains(message, []byte("\"SCENE_SHARED\"")) &&
+					!bytes.Contains(message, []byte("\"ERROR\"")) &&
+					!bytes.Contains(message, []byte("\"SCENE_SAVED\"")) {
 					continue
 				}
 			}

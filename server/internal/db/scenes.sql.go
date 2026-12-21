@@ -61,6 +61,55 @@ func (q *Queries) DeleteScene(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const enableSceneSharing = `-- name: EnableSceneSharing :one
+UPDATE scenes
+SET is_public = true,
+    share_token = COALESCE(share_token, $1),
+    updated_at = NOW()
+WHERE id = $2 AND user_id = $3
+RETURNING share_token
+`
+
+type EnableSceneSharingParams struct {
+	ShareToken pgtype.Text
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+}
+
+func (q *Queries) EnableSceneSharing(ctx context.Context, arg EnableSceneSharingParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, enableSceneSharing, arg.ShareToken, arg.ID, arg.UserID)
+	var share_token pgtype.Text
+	err := row.Scan(&share_token)
+	return share_token, err
+}
+
+const getPublicSceneByToken = `-- name: GetPublicSceneByToken :one
+SELECT id, name, descriptions, created_at
+FROM scenes
+WHERE share_token = $1
+    AND is_public = true
+    AND deleted_at IS NULL
+`
+
+type GetPublicSceneByTokenRow struct {
+	ID           pgtype.UUID
+	Name         string
+	Descriptions pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) GetPublicSceneByToken(ctx context.Context, shareToken pgtype.Text) (GetPublicSceneByTokenRow, error) {
+	row := q.db.QueryRow(ctx, getPublicSceneByToken, shareToken)
+	var i GetPublicSceneByTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Descriptions,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getSceneBodiesBySceneId = `-- name: GetSceneBodiesBySceneId :many
 SELECT body_id, mass, radius, x, y, vx, vy
 FROM scene_bodies
@@ -106,7 +155,7 @@ func (q *Queries) GetSceneBodiesBySceneId(ctx context.Context, sceneID pgtype.UU
 }
 
 const getScenesByUserId = `-- name: GetScenesByUserId :many
-SELECT id, name, descriptions, created_at, updated_at
+SELECT id, name, descriptions, is_public, share_token, created_at, updated_at
 FROM scenes
 WHERE user_id = $1
 ORDER BY updated_at DESC
@@ -116,6 +165,8 @@ type GetScenesByUserIdRow struct {
 	ID           pgtype.UUID
 	Name         string
 	Descriptions pgtype.Text
+	IsPublic     bool
+	ShareToken   pgtype.Text
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 }
@@ -133,6 +184,8 @@ func (q *Queries) GetScenesByUserId(ctx context.Context, userID pgtype.UUID) ([]
 			&i.ID,
 			&i.Name,
 			&i.Descriptions,
+			&i.IsPublic,
+			&i.ShareToken,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {

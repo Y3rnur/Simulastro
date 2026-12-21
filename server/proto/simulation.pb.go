@@ -24,12 +24,13 @@ const (
 type ControlRequest_Command int32
 
 const (
-	ControlRequest_PLAY         ControlRequest_Command = 0
-	ControlRequest_PAUSE        ControlRequest_Command = 1
-	ControlRequest_GALAXY_ON    ControlRequest_Command = 2
-	ControlRequest_GALAXY_OFF   ControlRequest_Command = 3
-	ControlRequest_QUADTREE_ON  ControlRequest_Command = 4
-	ControlRequest_QUADTREE_OFF ControlRequest_Command = 5
+	ControlRequest_PLAY            ControlRequest_Command = 0
+	ControlRequest_PAUSE           ControlRequest_Command = 1
+	ControlRequest_GALAXY_ON       ControlRequest_Command = 2
+	ControlRequest_GALAXY_OFF      ControlRequest_Command = 3
+	ControlRequest_QUADTREE_ON     ControlRequest_Command = 4
+	ControlRequest_QUADTREE_OFF    ControlRequest_Command = 5
+	ControlRequest_DESTROY_SESSION ControlRequest_Command = 6
 )
 
 // Enum value maps for ControlRequest_Command.
@@ -41,14 +42,16 @@ var (
 		3: "GALAXY_OFF",
 		4: "QUADTREE_ON",
 		5: "QUADTREE_OFF",
+		6: "DESTROY_SESSION",
 	}
 	ControlRequest_Command_value = map[string]int32{
-		"PLAY":         0,
-		"PAUSE":        1,
-		"GALAXY_ON":    2,
-		"GALAXY_OFF":   3,
-		"QUADTREE_ON":  4,
-		"QUADTREE_OFF": 5,
+		"PLAY":            0,
+		"PAUSE":           1,
+		"GALAXY_ON":       2,
+		"GALAXY_OFF":      3,
+		"QUADTREE_ON":     4,
+		"QUADTREE_OFF":    5,
+		"DESTROY_SESSION": 6,
 	}
 )
 
@@ -767,11 +770,11 @@ const file_proto_simulation_proto_rawDesc = "" +
 	"\x06bodies\x18\x02 \x03(\v2\x17.astrophysics.BodyStateR\x06bodies\"I\n" +
 	"\x13UploadSceneResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xd1\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xe6\x01\n" +
 	"\x0eControlRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12>\n" +
-	"\acommand\x18\x02 \x01(\x0e2$.astrophysics.ControlRequest.CommandR\acommand\"`\n" +
+	"\acommand\x18\x02 \x01(\x0e2$.astrophysics.ControlRequest.CommandR\acommand\"u\n" +
 	"\aCommand\x12\b\n" +
 	"\x04PLAY\x10\x00\x12\t\n" +
 	"\x05PAUSE\x10\x01\x12\r\n" +
@@ -779,7 +782,8 @@ const file_proto_simulation_proto_rawDesc = "" +
 	"\n" +
 	"GALAXY_OFF\x10\x03\x12\x0f\n" +
 	"\vQUADTREE_ON\x10\x04\x12\x10\n" +
-	"\fQUADTREE_OFF\x10\x05\"E\n" +
+	"\fQUADTREE_OFF\x10\x05\x12\x13\n" +
+	"\x0fDESTROY_SESSION\x10\x06\"E\n" +
 	"\x0fControlResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage2\xbc\x01\n" +

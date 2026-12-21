@@ -21,6 +21,13 @@ public:
             return grpc::Status::OK;
         }
 
+        if (request->command() == astrophysics::ControlRequest::DESTROY_SESSION) {
+            m_manager->destroyInstance(session_id);
+            response->set_success(true);
+            response->set_message("Destroyed session: " + session_id);
+            return grpc::Status::OK;
+        }
+
         auto instance = m_manager->getOrCreateInstance(session_id);
 
         switch (request->command()) {

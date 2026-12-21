@@ -84,6 +84,7 @@ message ControlRequest {
     GALAXY_OFF = 3;
     QUADTREE_ON = 4;
     QUADTREE_OFF = 5;
+    DESTROY_SESSION = 6;
   }
   Command command = 2;
 }
