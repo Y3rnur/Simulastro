@@ -1,7 +1,6 @@
 package websocket
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -37,11 +36,17 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
 
+type OutgoingMessage struct {
+	Data            []byte
+	Binary          bool
+	AllowWhenPaused bool
+}
+
 // Client represents the intermediary link between the frontend canvas and the server Hub
 type Client struct {
 	Hub       *Hub
 	Conn      *websocket.Conn
-	Send      chan []byte
+	Send      chan OutgoingMessage
 	simCache  *cache.SimulationCache // reference to history cache for time-travel queries
 	isPaused  bool                   // state valve for streaming gating
 	UserID    pgtype.UUID            // client's database user ID
@@ -85,6 +90,14 @@ type SceneSummaryResponse struct {
 	ShareToken   string    `json:"share_token,omitempty"`
 }
 
+func (c *Client) sendText(data []byte) {
+	c.Send <- OutgoingMessage{
+		Data:            data,
+		Binary:          false,
+		AllowWhenPaused: true,
+	}
+}
+
 func (c *Client) SendError(msg string) {
 	errEnvelope := map[string]string{
 		"type":  "ERROR",
@@ -94,7 +107,11 @@ func (c *Client) SendError(msg string) {
 
 	// non-blocking send
 	select {
-	case c.Send <- bytes:
+	case c.Send <- OutgoingMessage{
+		Data:            bytes,
+		Binary:          false,
+		AllowWhenPaused: true,
+	}:
 	default:
 		log.Println("⚠️ Could not send error: channel full")
 	}
@@ -313,7 +330,7 @@ func handleSaveScene(c *Client, scene *SceneDraft, userID pgtype.UUID, dbQueries
 		"type":     "SCENE_SAVED",
 		"scene_id": sceneID.String(),
 	})
-	c.Send <- payload
+	c.sendText(payload)
 
 	log.Printf("💾 Scene successfully saved to PostgreSQL! Scene ID: %s", sceneID.String())
 }
@@ -350,6 +367,7 @@ func handleListScenes(c *Client) {
 			Name:         s.Name,
 			Descriptions: s.Descriptions.String,
 			CreatedAt:    createdAtTime,
+			ShareToken:   s.ShareToken.String,
 		}
 	}
 
@@ -358,7 +376,7 @@ func handleListScenes(c *Client) {
 		"scenes": scenes,
 	}
 	bytes, _ := json.Marshal(response)
-	c.Send <- bytes
+	c.sendText(bytes)
 }
 
 func handleLoadScene(c *Client, sceneIDStr string) {
@@ -403,7 +421,7 @@ func handleLoadScene(c *Client, sceneIDStr string) {
 		},
 	}
 	bytes, _ := json.Marshal(response)
-	c.Send <- bytes
+	c.sendText(bytes)
 	log.Printf("📂 Scene %s successfully loaded and sent to client", sceneIDStr)
 }
 
@@ -504,7 +522,7 @@ func handleFetchHistory(c *Client) {
 		log.Printf("❌ Error marshaling history memory buffer: %v", err)
 	}
 
-	c.Send <- jsonBytes // push the marshaled payload into client's write channel
+	c.sendText(jsonBytes) // push the marshaled payload into client's write channel
 }
 
 func handleSpeed(c *Client, multiplier float64) {
@@ -526,7 +544,7 @@ func handleListPresets(c *Client) {
 		"type":    "PRESET_LIST",
 		"presets": presets.ListSummaries(),
 	})
-	c.Send <- payload
+	c.sendText(payload)
 }
 
 func handleLoadPreset(c *Client, presetID string) {
@@ -544,7 +562,7 @@ func handleLoadPreset(c *Client, presetID string) {
 			"bodies": p.Bodies,
 		},
 	})
-	c.Send <- payload
+	c.sendText(payload)
 }
 
 func handleShareScene(c *Client, sceneIDStr string) {
@@ -583,7 +601,7 @@ func handleShareScene(c *Client, sceneIDStr string) {
 		"scene_id":    sceneIDStr,
 		"share_token": finalToken.String,
 	})
-	c.Send <- payload
+	c.sendText(payload)
 }
 
 // ReadPump loops constantly to catch incoming command strings from the HTML5 control buttons
@@ -663,32 +681,27 @@ func (c *Client) WritePump() {
 
 	for {
 		select {
-		case message, ok := <-c.Send:
+		case msg, ok := <-c.Send:
 			c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
 				c.Conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
 
-			if c.isPaused {
-				// allow HISTORY, LOADED_SCENE, SCENE_LIST, and initial galaxy/scene updates/errors/presets while paused
-				if !bytes.Contains(message, []byte("\"HISTORY\"")) &&
-					!bytes.Contains(message, []byte("\"LOADED_SCENE\"")) &&
-					!bytes.Contains(message, []byte("\"SCENE_LIST\"")) &&
-					!bytes.Contains(message, []byte("\"GALAXY_STATE\"")) &&
-					!bytes.Contains(message, []byte("\"PRESET_LIST\"")) &&
-					!bytes.Contains(message, []byte("\"SCENE_SHARED\"")) &&
-					!bytes.Contains(message, []byte("\"ERROR\"")) &&
-					!bytes.Contains(message, []byte("\"SCENE_SAVED\"")) {
-					continue
-				}
+			if c.isPaused && !msg.AllowWhenPaused {
+				continue
 			}
 
-			w, err := c.Conn.NextWriter(websocket.TextMessage)
+			msgType := websocket.TextMessage
+			if msg.Binary {
+				msgType = websocket.BinaryMessage
+			}
+
+			w, err := c.Conn.NextWriter(msgType)
 			if err != nil {
 				return
 			}
-			w.Write(message)
+			w.Write(msg.Data)
 
 			if err := w.Close(); err != nil {
 				return
@@ -745,7 +758,7 @@ func ServeWs(hub *Hub, cacheManager *cache.SessionCacheManager, dbQueries *db.Qu
 	client := &Client{
 		Hub:       hub,
 		Conn:      conn,
-		Send:      make(chan []byte, 1024),
+		Send:      make(chan OutgoingMessage, 1024),
 		simCache:  sessionCache,
 		isPaused:  false,
 		DbQueries: dbQueries,
@@ -759,7 +772,7 @@ func ServeWs(hub *Hub, cacheManager *cache.SessionCacheManager, dbQueries *db.Qu
 		"type":       "SESSION_ESTABLISHED",
 		"session_id": sessionID,
 	})
-	client.Send <- initMsg
+	client.sendText(initMsg)
 
 	// Launch individual client execution run routines onto independent lightweight concurrent spaces
 	go client.WritePump()

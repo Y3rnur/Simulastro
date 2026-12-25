@@ -5,12 +5,128 @@ let socket = null;
 
 let previousLiveBodiesMap = new Map();
 
+function decodeBinaryTelemetryFrame(buffer) {
+    const view = new DataView(buffer);
+    if (view.byteLength < 24) return null;
+
+    const msgType = view.getUint8(0);
+    if (msgType != 1) return null;
+
+    const flags = view.getUint8(1);
+    const isGalaxy = (flags & 0x01) !== 0;
+    const bodyCount = view.getUint32(4, true);
+    const quadNodeCount = view.getUint32(8, true);
+    const frameNumber = view.getUint32(12, true);
+    const timestamp = view.getFloat64(16, true);
+
+    let offset = 24;
+    const bodies = new Array(bodyCount);
+    for (let i = 0; i < bodyCount; i++) {
+        bodies[i] = {
+            id: view.getInt32(offset, true),
+            alive: view.getUint32(offset + 4, true) !== 0,
+            x: view.getFloat32(offset + 8, true),
+            y: view.getFloat32(offset + 12, true),
+            vx: view.getFloat32(offset + 16, true),
+            vy: view.getFloat32(offset + 20, true),
+            mass: view.getFloat32(offset + 24, true),
+            radius: view.getFloat32(offset + 28, true),
+        };
+        offset += 32;
+    }
+
+    const quadTreeNodes = quadNodeCount > 0 ? new Array(quadNodeCount) : [];
+    for (let i = 0; i < quadNodeCount; i++) {
+        quadTreeNodes[i] = {
+            x: view.getFloat32(offset, true),
+            y: view.getFloat32(offset + 4, true),
+            width: view.getFloat32(offset + 8, true),
+            height: view.getFloat32(offset + 12, true),
+            isLeaf: view.getUint32(offset + 16, true) !== 0,
+            depth: view.getInt32(offset + 20, true),
+        }
+        offset += 24;
+    }
+
+    return {
+        isGalaxy,
+        payload: { frameNumber, timestamp, bodies, quadTreeNodes },
+    };
+}
+
+function handleLiveFrame(payload, isGalaxy) {
+    const payloadBodies = payload.bodies || [];
+    isLightweightMode = isGalaxy;
+
+    if (isGalaxy !== wasGalaxyModeLastFrame) {
+        updateGalaxySpeedConstraints(isGalaxy);
+
+        // if transitioning OUT of Galaxy Mode, wipe stale rendered frame state
+        if (wasGalaxyModeLastFrame && !isGalaxy) {
+            currentLiveFrame = null;
+            previousLiveBodiesMap.clear();
+            if (typeof deathFades !== 'undefined') deathFades.clear();
+            if (typeof clearTrails === 'function') clearTrails();
+        } else if (!wasGalaxyModeLastFrame && isGalaxy) {
+            // Packet transition to Galaxy Mode
+            placementBodies = [];
+            placementPos = null;
+            placementHoverPos = null;
+            placementMode = false;
+            if (placementToggle) placementToggle.checked = false;
+            if (typeof placementControls !== 'undefined' && placementControls) {
+                placementControls.style.display = 'none';
+            }
+        }
+
+        wasGalaxyModeLastFrame = isGalaxy;
+    }
+
+    if (isGalaxy && !window._galaxyModeInitialized) {
+        console.log("🌌 Galaxy Mode state initialized! Resetting camera...");
+        autoZoomDone = false;
+        window._galaxyModeInitialized = true;
+    } else if (!isGalaxy) {
+        window._galaxyModeInitialized = false;
+    }
+
+    for (const raw of payloadBodies) {
+        const body = normalizeBody(raw);
+        const prev = previousLiveBodiesMap.get(body.id);
+
+        if (prev && prev.alive && !body.alive) {
+            // trigger particle explosion when previously alive body become dead
+            triggerExplosionFromBody(body);
+
+            deathFades.set(body.id, {
+                alpha: 1.0,
+                remainingMs: typeof EXPLOSION_FADE_DURATION_MS !== 'undefined' ? EXPLOSION_FADE_DURATION_MS : 1500
+            });
+        }
+    }
+
+    previousLiveBodiesMap.clear();
+    for (const raw of payloadBodies) {
+        const body = normalizeBody(raw);
+        previousLiveBodiesMap.set(body.id, body);
+    }
+
+    currentLiveFrame = payload;
+    currentHistoryFrame = null;
+    updateTrails(payload);
+
+    if (!autoZoomDone && payload.bodies && payload.bodies.length) {
+        autoFitZoomForBodies(payload.bodies);
+    }
+}
+
 function connectWebSocket() {
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
         socket.close();
     }
 
     socket = new WebSocket(wsUrl);
+    socket.binaryType = 'arraybuffer';
 
     socket.onopen = () => {
         statusEl.textContent = 'Connected';
@@ -26,73 +142,18 @@ function connectWebSocket() {
 
     // Data intake
     socket.onmessage = (event) => {
+        if (event.data instanceof ArrayBuffer) {
+            const decoded = decodeBinaryTelemetryFrame(event.data);
+            if (decoded) {
+                handleLiveFrame(decoded.payload, decoded.isGalaxy);
+            }
+            return;
+        }
+
         const packet = JSON.parse(event.data);
 
         if (packet.type === 'LIVE') {
-            const payloadBodies = packet.payload.bodies || [];
-            const isGalaxy = (packet.frame_type === 'GALAXY_STATE');
-            isLightweightMode = isGalaxy;
-
-            if (isGalaxy !== wasGalaxyModeLastFrame) {
-                updateGalaxySpeedConstraints(isGalaxy);
-
-                // if transitioning OUT of Galaxy Mode, wipe stale rendered frame state
-                if (wasGalaxyModeLastFrame && !isGalaxy) {
-                    currentLiveFrame = null;
-                    previousLiveBodiesMap.clear();
-                    if (typeof deathFades !== 'undefined') deathFades.clear();
-                    if (typeof clearTrails === 'function') clearTrails();
-                } else if (!wasGalaxyModeLastFrame && isGalaxy) {
-                    // Packet transition to Galaxy Mode
-                    placementBodies = [];
-                    placementPos = null;
-                    placementHoverPos = null;
-                    placementMode = false;
-                    if (placementToggle) placementToggle.checked = false;
-                    if (typeof placementControls !== 'undefined' && placementControls) {
-                        placementControls.style.display = 'none';
-                    }
-                }
-
-                wasGalaxyModeLastFrame = isGalaxy;
-            }
-
-            if (isGalaxy && !window._galaxyModeInitialized) {
-                console.log("🌌 Galaxy Mode state initialized! Resetting camera...");
-                autoZoomDone = false;
-                window._galaxyModeInitialized = true;
-            } else if (!isGalaxy) {
-                window._galaxyModeInitialized = false;
-            }
-
-            for (const raw of payloadBodies) {
-                const body = normalizeBody(raw);
-                const prev = previousLiveBodiesMap.get(body.id);
-
-                if (prev && prev.alive && !body.alive) {
-                    // trigger particle explosion when previously alive body become dead
-                    triggerExplosionFromBody(body);
-
-                    deathFades.set(body.id, {
-                        alpha: 1.0,
-                        remainingMs: typeof EXPLOSION_FADE_DURATION_MS !== 'undefined' ? EXPLOSION_FADE_DURATION_MS : 1500
-                    });
-                }
-            }
-
-            previousLiveBodiesMap.clear();
-            for (const raw of payloadBodies) {
-                const body = normalizeBody(raw);
-                previousLiveBodiesMap.set(body.id, body);
-            }
-
-            currentLiveFrame = packet.payload;
-            currentHistoryFrame = null;
-            updateTrails(packet.payload);
-
-            if (!autoZoomDone && packet.payload.bodies && packet.payload.bodies.length) {
-                autoFitZoomForBodies(packet.payload.bodies);
-            }
+            handleLiveFrame(packet.payload, packet.frame_type === 'GALAXY_STATE');
             return;
         }
 

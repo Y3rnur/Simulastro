@@ -4,13 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"log"
 	"time"
 
 	pb "github.com/yernur/astrophysics_simulation/server/proto"
-
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type SpeedUpdateMsg struct {
@@ -78,36 +75,10 @@ func (h *Hub) Run() {
 				frameType = "SIM_STATE" // default fallback
 			}
 
-			liveEnvelope := struct {
-				Type      string      `json:"type"`
-				FrameType string      `json:"frame_type"`
-				Payload   interface{} `json:"payload"`
-			}{
-				Type:      "LIVE",
-				FrameType: frameType,
-				Payload:   frame,
-			}
-
-			// Convert Protobuf TelemetryFrame to a JSON-friendly object
-			b, err := protojson.Marshal(frame)
-			if err != nil {
-				log.Printf("⚠️ Failed to protojson-encode telemetry frame: %v", err)
-				continue
-			}
-
-			var payloadObj interface{}
-			if err := json.Unmarshal(b, &payloadObj); err != nil {
-				log.Printf("⚠️ Failed to convert protojson bytes into object: %v", err)
-				continue
-			}
-
-			liveEnvelope.Payload = payloadObj
-
-			// Marshal the full envelope
-			payload, err := json.Marshal(liveEnvelope)
-			if err != nil {
-				log.Printf("⚠️ Failed to marshal telemetry frame to JSON: %v", err)
-				continue
+			msg := OutgoingMessage{
+				Data:            EncodeTelemetryFrameBinary(frame),
+				Binary:          true,
+				AllowWhenPaused: frameType == "GALAXY_STATE",
 			}
 
 			// Distribute the payload out to specified single connected browser tab simultaneously
@@ -118,7 +89,7 @@ func (h *Hub) Run() {
 				}
 
 				select {
-				case client.Send <- payload:
+				case client.Send <- msg:
 				default:
 					log.Printf("⚠️ Buffer full for a client, dropping frame %d", frame.FrameNumber)
 					/*
